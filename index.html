@@ -2149,6 +2149,7 @@ document.getElementById('sendBtn').innerHTML = ICONS['send'] + '<span>发送</sp
 loadHistory();
 renderHistory();
 updateHistoryBtn();
+restoreCurrentSession();
 document.getElementById('hpTitle').innerHTML = ICONS['history'] + '<span>提问历史</span>';
 document.getElementById('hpClose').innerHTML = ICONS['x'];
 
@@ -2220,6 +2221,7 @@ function runDiagnosticFlow(query, container, sendBtn) {
           container.scrollTop = container.scrollHeight;
           sendBtn.disabled = false;
           saveToHistory(query, data.intent.type, data.intent.color, data.answer.validation.passed, data.modules);
+          saveCurrentSession(query, data);
         }, 800);
       }, 800);
     });
@@ -2235,7 +2237,7 @@ function renderSrcTag(src, type) {
   } else if (type === 'doc') {
     var docMap = { 'SOP P8': 'D002', 'SOP P15': 'D002', 'SOP P16': 'D002', 'SOP P24': 'D002', 'SOP P25': 'D002', '手册 P142': 'D001', '手册 P143': 'D001', '手册 P156': 'D001', '手册 P157': 'D001', '手册 P168': 'D001', '手册 P89': 'D001' };
     var docId = docMap[src] || 'D001';
-    return '<a href="doc-detail.html?id=' + docId + '" class="' + cls + ' clickable" style="text-decoration:none">' + src + '</a>';
+    return '<a href="doc-detail.html?id=' + docId + '" target="_blank" class="' + cls + ' clickable" style="text-decoration:none">' + src + '</a>';
   }
   return '<span class="' + cls + '">' + src + '</span>';
 }
@@ -2269,7 +2271,7 @@ function renderAnswer(answer) {
   html += '<div class="answer-section"><h4>参考案例</h4>';
   answer.cases.forEach(function(c) {
     var vBadge = c.verified ? '<span class="badge green">已验证</span>' : '<span class="badge orange">未验证</span>';
-    html += '<a href="case-detail.html?id=' + c.id + '" class="case-ref" style="text-decoration:none;display:block">' +
+    html += '<a href="case-detail.html?id=' + c.id + '" target="_blank" class="case-ref" style="text-decoration:none;display:block">' +
       '<div class="case-head">' +
       '<span class="case-id">案例 #' + c.id + '</span>' +
       '<span class="case-sim">相似度 ' + c.sim + '% ' + vBadge + '</span></div>' +
@@ -2443,7 +2445,57 @@ function toggleHistory() {
   document.getElementById('historyOverlay').classList.toggle('open');
 }
 
+var SESSION_KEY = 'currentSession';
+
+function saveCurrentSession(query, data) {
+  try {
+    var session = [];
+    var saved = localStorage.getItem(SESSION_KEY);
+    if (saved) session = JSON.parse(saved);
+    session.push({ query: query, intent: data.intent, modules: data.modules, answer: data.answer });
+    localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  } catch(e) {}
+}
+
+function restoreCurrentSession() {
+  try {
+    var saved = localStorage.getItem(SESSION_KEY);
+    if (!saved) return false;
+    var session = JSON.parse(saved);
+    if (!session || session.length === 0) return false;
+
+    var messages = document.getElementById('chatMessages');
+    var empty = document.getElementById('chatEmpty');
+    if (empty) empty.style.display = 'none';
+
+    session.forEach(function(item) {
+      var userMsg = document.createElement('div');
+      userMsg.className = 'user-msg fade-in';
+      userMsg.innerHTML = '<div class="msg-bubble">' + item.query + '</div>';
+      messages.appendChild(userMsg);
+
+      var moduleNames = { doc: '文档检索', db: '数据库查询', iot: 'IoT时序', case: '案例匹配' };
+      var modulesHTML = item.modules.map(function(m) {
+        return '<span class="module-pill ' + m + '">' + moduleNames[m] + '</span>';
+      }).join('');
+
+      var aiMsg = document.createElement('div');
+      aiMsg.className = 'ai-msg fade-in';
+      aiMsg.innerHTML = '<div class="router-card">' +
+        '<div class="router-head">' + ICONS['git-branch'] + '<span class="step-label">Router 意图分类</span></div>' +
+        '<div class="intent-row"><span class="intent-badge ' + item.intent.color + '">' + item.intent.type + '</span></div>' +
+        '<div class="modules-row"><span class="modules-label">激活模块：</span>' + modulesHTML + '</div>' +
+        '<div class="conf-text">分类置信度：' + item.intent.confidence + '%</div></div>' +
+        renderAnswer(item.answer);
+      messages.appendChild(aiMsg);
+    });
+    messages.scrollTop = messages.scrollHeight;
+    return true;
+  } catch(e) { return false; }
+}
+
 function newSession() {
+  localStorage.removeItem(SESSION_KEY);
   var messages = document.getElementById('chatMessages');
   messages.innerHTML = '<div class="chat-empty" id="chatEmpty">' +
     '<div class="empty-icon">' + ICONS['message-square'] + '</div>' +
