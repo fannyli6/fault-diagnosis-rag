@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>智诊 RAG — 案例详情</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+.case-detail-header{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:24px 28px;margin-bottom:16px}
+.case-detail-header .cd-top{display:flex;align-items:center;gap:12px;margin-bottom:16px;flex-wrap:wrap}
+.case-detail-header .cd-id{font-size:15px;font-weight:700;color:var(--text);font-family:var(--font-mono)}
+.case-detail-header .cd-title{font-size:20px;font-weight:700;color:var(--text);margin-bottom:8px}
+.case-detail-header .cd-subtitle{font-size:14px;color:var(--text-sub);margin-bottom:16px}
+.case-detail-header .cd-tags{display:flex;gap:8px;flex-wrap:wrap}
+.case-detail-header .cd-tag{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:4px;font-size:12px;font-weight:600}
+.case-detail-header .cd-tag.equipment{background:rgba(59,130,246,.1);color:#2563eb}
+.case-detail-header .cd-tag.verified{background:rgba(16,185,129,.1);color:#059669}
+.case-detail-header .cd-tag.unverified{background:rgba(245,158,11,.1);color:#c2410c}
+.case-detail-header .cd-tag.similarity{background:rgba(124,58,237,.1);color:#7c3aed}
+
+.cd-body{display:grid;grid-template-columns:1fr 280px;gap:16px}
+.cd-main{display:flex;flex-direction:column;gap:16px}
+.cd-aside{display:flex;flex-direction:column;gap:16px}
+
+.cd-section{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);overflow:hidden}
+.cd-section .section-header{padding:14px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px}
+.cd-section .section-header h3{margin:0;font-size:15px;font-weight:600}
+.cd-section .section-header .sh-icon{width:18px;height:18px;color:var(--primary)}
+.cd-section .section-body{padding:16px 20px}
+.cd-section .section-body p{margin:0 0 8px;font-size:14px;line-height:1.7;color:var(--text)}
+.cd-section .section-body p:last-child{margin-bottom:0}
+
+.timeline{position:relative;padding-left:24px}
+.timeline::before{content:'';position:absolute;left:8px;top:4px;bottom:4px;width:2px;background:var(--border)}
+.timeline .tl-item{position:relative;padding-bottom:20px}
+.timeline .tl-item:last-child{padding-bottom:0}
+.timeline .tl-item::before{content:'';position:absolute;left:-20px;top:4px;width:10px;height:10px;border-radius:50%;background:var(--primary);border:2px solid var(--surface)}
+.timeline .tl-item .tl-time{font-size:12px;color:var(--text-sub);margin-bottom:4px}
+.timeline .tl-item .tl-content{font-size:14px;color:var(--text);line-height:1.5}
+
+.info-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.info-item{padding:12px;background:var(--bg);border-radius:var(--radius-sm);border:1px solid var(--border)}
+.info-item .ii-label{font-size:12px;color:var(--text-sub);margin-bottom:4px}
+.info-item .ii-value{font-size:14px;font-weight:600;color:var(--text)}
+
+.ref-list{display:flex;flex-direction:column;gap:8px}
+.ref-item{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-sm);cursor:pointer;transition:all .15s}
+.ref-item:hover{border-color:var(--primary);background:rgba(59,130,246,.03)}
+.ref-item .ref-icon{width:16px;height:16px;color:var(--text-sub);flex-shrink:0}
+.ref-item .ref-text{font-size:13px;color:var(--text);flex:1}
+.ref-item .ref-type{font-size:11px;padding:2px 6px;border-radius:4px;font-weight:600}
+
+.parts-table{width:100%;border-collapse:collapse}
+.parts-table th{text-align:left;padding:8px 0;font-size:12px;color:var(--text-sub);border-bottom:1px solid var(--border);font-weight:600}
+.parts-table td{padding:10px 0;font-size:13px;color:var(--text);border-bottom:1px solid var(--border)}
+.parts-table tr:last-child td{border-bottom:none}
+
+.cd-actions{display:flex;gap:8px;margin-top:16px}
+
+/* Closure workflow */
+.closure-section{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);overflow:hidden;margin-top:16px}
+.closure-section .cs-header{padding:16px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.closure-section .cs-header h3{margin:0;font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px}
+.closure-section .cs-body{padding:20px}
+
+.stepper{display:flex;flex-direction:column;gap:0}
+.step{display:flex;gap:16px;position:relative;padding-bottom:24px}
+.step:last-child{padding-bottom:0}
+.step:not(:last-child)::before{content:'';position:absolute;left:17px;top:36px;bottom:0;width:2px;background:var(--border)}
+.step.completed:not(:last-child)::before{background:rgba(16,185,129,.3)}
+.step .step-marker{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:14px;font-weight:700;z-index:1}
+.step.completed .step-marker{background:rgba(16,185,129,.12);color:#059669;border:2px solid rgba(16,185,129,.3)}
+.step.current .step-marker{background:rgba(59,130,246,.12);color:#2563eb;border:2px solid rgba(59,130,246,.4)}
+.step.pending .step-marker{background:var(--bg);color:var(--text-sub);border:2px solid var(--border)}
+.step.rejected .step-marker{background:rgba(239,68,68,.1);color:#dc2626;border:2px solid rgba(239,68,68,.3)}
+
+.step .step-content{flex:1;padding-top:4px}
+.step .step-title{font-size:14px;font-weight:600;color:var(--text);margin-bottom:2px}
+.step.pending .step-title{color:var(--text-sub)}
+.step .step-meta{font-size:12px;color:var(--text-sub);margin-bottom:8px}
+.step .step-detail{font-size:13px;color:var(--text);line-height:1.6;margin-top:8px}
+
+.tracking-log{margin-top:12px;border:1px solid var(--border);border-radius:var(--radius-sm);overflow:hidden}
+.tracking-log table{width:100%;border-collapse:collapse;font-size:12px}
+.tracking-log th{background:var(--bg);padding:8px 12px;text-align:left;font-weight:600;color:var(--text-sub);border-bottom:1px solid var(--border)}
+.tracking-log td{padding:8px 12px;color:var(--text);border-bottom:1px solid var(--border)}
+.tracking-log tr:last-child td{border-bottom:none}
+.tracking-log .status-ok{color:#059669;font-weight:600}
+.tracking-log .status-warn{color:#c2410c;font-weight:600}
+
+.tracking-progress{display:flex;align-items:center;gap:8px;margin-top:8px}
+.tracking-progress .tp-bar{flex:1;height:8px;background:var(--bg);border-radius:4px;overflow:hidden;border:1px solid var(--border)}
+.tracking-progress .tp-fill{height:100%;background:var(--primary);border-radius:4px;transition:width .3s}
+.tracking-progress .tp-text{font-size:12px;color:var(--text-sub);white-space:nowrap}
+
+.step-actions{display:flex;gap:8px;margin-top:12px}
+.step-actions button{padding:8px 16px;border-radius:var(--radius-sm);font-size:13px;font-weight:600;cursor:pointer;border:none;transition:all .15s}
+.step-actions .btn-primary{background:var(--primary);color:#fff}
+.step-actions .btn-primary:hover{background:var(--primary-dark,#1d4ed8)}
+.step-actions .btn-success{background:#059669;color:#fff}
+.step-actions .btn-success:hover{background:#047857}
+.step-actions .btn-danger{background:#fff;color:#dc2626;border:1px solid #fecaca}
+.step-actions .btn-danger:hover{background:#fef2f2}
+.step-actions .btn-outline{background:transparent;color:var(--text);border:1px solid var(--border)}
+.step-actions .btn-outline:hover{background:var(--bg)}
+
+.review-box{margin-top:12px;padding:12px;background:var(--bg);border-radius:var(--radius-sm);border:1px solid var(--border)}
+.review-box textarea{width:100%;min-height:60px;padding:8px;border:1px solid var(--border);border-radius:4px;font-size:13px;resize:vertical;background:var(--surface);color:var(--text)}
+.review-box textarea:focus{outline:none;border-color:var(--primary)}
+.review-box .rb-label{font-size:12px;color:var(--text-sub);margin-bottom:6px}
+
+.approval-result{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:var(--radius-sm);margin-top:8px;font-size:13px}
+.approval-result.approved{background:rgba(16,185,129,.06);color:#059669}
+.approval-result.rejected{background:rgba(239,68,68,.06);color:#dc2626}
+
+.kb-entry{margin-top:8px;padding:12px;background:rgba(124,58,237,.04);border:1px solid rgba(124,58,237,.15);border-radius:var(--radius-sm)}
+.kb-entry .ke-label{font-size:12px;color:#7c3aed;font-weight:600;margin-bottom:4px}
+.kb-entry .ke-content{font-size:13px;color:var(--text);line-height:1.5}
+</style>
+</head>
+<body data-page="knowledge">
+<div class="app-shell">
+<aside class="app-nav" id="appNav"></aside>
+<div class="app-content">
+<header class="app-topbar">
+<div class="breadcrumb" id="breadcrumb"></div>
+<div class="topbar-actions"><span class="status-dot"></span><span class="status-text">系统运行中</span></div>
+</header>
+<div class="page-body">
+
+<div id="caseDetail"></div>
+
+</div>
+</div>
+</div>
+
+<script src="mock.js"></script>
+<script>
+document.getElementById('appNav').innerHTML = renderNav('knowledge');
+var bid = ICONS['chevron-right'];
+document.getElementById('breadcrumb').innerHTML = bid + '<a href="knowledge.html" style="color:var(--text-sub);text-decoration:none">知识库</a>' + bid + '<span>案例详情</span>';
+
+function getCaseId() {
+  var params = new URLSearchParams(window.location.search);
+  return params.get('id') || '2026-0712';
+}
+
+var caseId = getCaseId();
+var c = DB.cases.find(function(x) { return x.id === caseId; }) || DB.cases[0];
+
+var caseDetailsMap = {
+  '2026-0712': {
+    reporter: '王班长',
+    handler: '李工',
+    dept: '生产一部',
+    faultCategory: '机械-冷却系统',
+    severity: '中',
+    faultPhenomenon: 'CNC-03 加工过程中主轴伺服驱动器报 SP9050 过载报警，设备自动停机。操作员重启后报警消除，但恢复加工5分钟后再次触发。',
+    rootCause: '切削液滤芯长期未更换（上次更换时间 2026-04-10，已超期 3 个月），导致冷却液流量不足，主轴散热效率下降，持续运行时伺服电机温度超过保护阈值触发过载报警。',
+    solutionSteps: [
+      { time: '14:05', content: '设备停机，操作员上报故障' },
+      { time: '14:15', content: '维修工程师到场，读取伺服驱动器报警代码 SP9050' },
+      { time: '14:25', content: '检查切削液液位正常，排查冷却管路无泄漏' },
+      { time: '14:35', content: '测量冷却液流量，发现仅 2.1L/min（标准 4.5L/min），确认冷却不足' },
+      { time: '14:45', content: '拆检切削液滤芯，发现严重堵塞，纤维杂质堆积' },
+      { time: '15:10', content: '更换新滤芯（型号: FL-40-20），恢复冷却液流量至 4.3L/min' },
+      { time: '15:25', content: '清除报警代码，空载试运行 10 分钟，主轴温度稳定在 58°C' },
+      { time: '15:35', content: '恢复加工，连续运行 30 分钟无报警，交付生产' },
+    ],
+    parts: [
+      { code: 'FL-40-20', name: '切削液滤芯', qty: 1, supplier: '海陵过滤器材' },
+    ],
+    refs: [
+      { text: 'CNC-03 设备维护手册 — 第4章 冷却系统维护', type: '文档', typeColor: 'blue', link: 'doc-detail.html?id=D001' },
+      { text: '伺服驱动器 SP9050 报警代码说明', type: '文档', typeColor: 'blue', link: 'doc-detail.html?id=D002' },
+      { text: '2026-0589 CNC-07 主轴过载案例（相似度 87%）', type: '案例', typeColor: 'purple', link: 'case-detail.html?id=2026-0589' },
+    ],
+    prevention: '建议将切削液滤芯更换周期从 6 个月缩短至 3 个月，并在 PM 系统中设置到期提醒。同时在 IoT 监控面板增加冷却液流量低阈值预警（<3.0L/min）。',
+  },
+  '2026-0589': {
+    reporter: '赵强',
+    handler: '李工',
+    dept: '生产一部',
+    faultCategory: '机械-主轴系统',
+    severity: '中',
+    faultPhenomenon: 'CNC-07 在进行精加工时主轴持续过载，电流值超出额定值 15%，加工表面粗糙度超标。',
+    rootCause: '加工程序中进给速度设置过高（1200mm/min），导致主轴切削负载持续超出额定功率，伺服驱动器触发过载保护。',
+    solutionSteps: [
+      { time: '09:20', content: '操作员发现主轴电流偏高，上报班组长' },
+      { time: '09:30', content: '维修工程师检查主轴机械传动正常，无卡阻' },
+      { time: '09:45', content: '调取加工程序参数，发现进给速度 1200mm/min（标准 800mm/min）' },
+      { time: '10:05', content: '调整进给速度至 800mm/min，主轴电流恢复正常范围' },
+      { time: '10:20', content: '试加工 3 件，尺寸精度和表面粗糙度均合格' },
+      { time: '10:30', content: '恢复批量生产' },
+    ],
+    parts: [],
+    refs: [
+      { text: 'CNC-07 加工参数规范 — 精加工进给速度标准', type: '文档', typeColor: 'blue', link: 'doc-detail.html?id=D001' },
+      { text: '2026-0712 CNC-03 主轴伺服过载案例（相似度 94%）', type: '案例', typeColor: 'purple', link: 'case-detail.html?id=2026-0712' },
+    ],
+    prevention: '建议在 MES 系统中增加加工程序参数校验，进给速度超过标准值 10% 时自动拦截并提醒操作员确认。',
+  },
+  '2026-0623': {
+    reporter: '陈计划',
+    handler: '刘质量',
+    dept: '质量部',
+    faultCategory: '质量-尺寸超差',
+    severity: '高',
+    faultPhenomenon: 'A 产线成品检验发现连续 3 批次尺寸超差，合格率从 98.5% 下降至 93.2%，超出管控线。',
+    rootCause: 'CNC-07 刀具使用寿命已达 320 小时（标准 250 小时），刀具后刀面磨损量 0.3mm 导致加工尺寸系统性偏大 0.05mm。',
+    solutionSteps: [
+      { time: '08:00', content: '质量部发现 A 产线良率异常，通知生产暂停' },
+      { time: '08:30', content: '排查 5 台 CNC 设备，定位 CNC-07 为异常源头' },
+      { time: '09:15', content: '检查 CNC-07 刀具状态，发现刀片后刀面磨损严重' },
+      { time: '09:30', content: '查询刀具使用记录，确认已使用 320 小时（超期 70 小时）' },
+      { time: '10:00', content: '更换新刀片（型号: CNMG-120408），重新对刀' },
+      { time: '10:30', content: '首件检验合格，尺寸恢复至 98.6%' },
+      { time: '11:00', content: '恢复生产，连续 2 小时抽检合格' },
+    ],
+    parts: [
+      { code: 'CNMG-120408', name: '数控车刀片', qty: 4, supplier: '山特维克' },
+    ],
+    refs: [
+      { text: 'CNC-07 刀具寿命管理规范 — 更换周期标准', type: '文档', typeColor: 'blue', link: 'doc-detail.html?id=D001' },
+      { text: 'QMS 不合格品处理流程 SOP-Q-007', type: '文档', typeColor: 'blue', link: 'doc-detail.html?id=D005' },
+    ],
+    prevention: '建议将刀具寿命管理接入 IoT 系统，实时跟踪切削时间，达到标准寿命 80% 时自动推送更换预警。',
+  },
+  '2026-0418': {
+    reporter: '周创新',
+    handler: '李工',
+    dept: '生产二部',
+    faultCategory: '机械-液压系统',
+    severity: '低',
+    faultPhenomenon: 'STAMP-01 冲压机离合器液压压力从 12MPa 下降至 9.5MPa，低于标准下限 11MPa，冲压件出现成型不良。',
+    rootCause: '离合器液压缸密封件老化（已使用 18 个月，标准更换周期 12 个月），导致高压腔内泄压。',
+    solutionSteps: [
+      { time: '13:00', content: '操作员发现冲压件成型不良，上报班组长' },
+      { time: '13:15', content: '检查液压系统压力表，确认压力偏低' },
+      { time: '13:30', content: '排查液压管路无泄漏，定位至离合器液压缸' },
+      { time: '14:00', content: '拆解液压缸，发现活塞密封圈老化变形' },
+      { time: '14:30', content: '更换密封件套装（型号: SL-KIT-15），恢复压力至 12.2MPa' },
+      { time: '15:00', content: '试冲压 20 件，成型质量合格' },
+      { time: '15:15', content: '恢复生产' },
+    ],
+    parts: [
+      { code: 'SL-KIT-15', name: '液压缸密封件套装', qty: 1, supplier: '派克汉尼汾' },
+    ],
+    refs: [
+      { text: 'STAMP-01 液压系统维护手册 — 第3章 密封件更换', type: '文档', typeColor: 'blue', link: 'doc-detail.html?id=D004' },
+      { text: '2025-1203 STAMP-02 离合器故障停机案例（相似度 78%）', type: '案例', typeColor: 'purple', link: 'case-detail.html?id=2025-1203' },
+    ],
+    prevention: '建议将液压缸密封件更换纳入预防性维护计划，周期 12 个月。同时在 IoT 监控中增加液压压力低阈值预警。',
+  },
+  '2025-1203': {
+    reporter: '周创新',
+    handler: '赵强',
+    dept: '生产二部',
+    faultCategory: '机械-液压系统',
+    severity: '高',
+    faultPhenomenon: 'STAMP-02 冲压机离合器液压密封件完全失效，导致离合器无法正常结合，设备停机 8 小时。',
+    rootCause: '密封件超期使用 24 个月（标准 12 个月），完全老化碎裂，高压腔泄压至零。',
+    solutionSteps: [
+      { time: '08:00', content: '设备无法启动，操作员上报' },
+      { time: '08:30', content: '维修到场，确认离合器液压压力为零' },
+      { time: '09:00', content: '拆解发现密封件完全碎裂，液压油泄漏' },
+      { time: '10:00', content: '清理液压系统，更换密封件和受污染液压油' },
+      { time: '12:00', content: '恢复液压系统，压力测试合格' },
+      { time: '14:00', content: '试运行，离合器动作正常' },
+      { time: '16:00', content: '恢复生产' },
+    ],
+    parts: [
+      { code: 'SL-KIT-15', name: '液压缸密封件套装', qty: 1, supplier: '派克汉尼汾' },
+      { code: 'OL-68', name: '液压油 ISO VG46', qty: 40, supplier: '美孚' },
+    ],
+    refs: [
+      { text: 'STAMP-02 液压系统维护手册', type: '文档', typeColor: 'blue', link: 'doc-detail.html?id=D004' },
+      { text: '2026-0418 STAMP-01 离合器液压压力下降案例（相似度 85%）', type: '案例', typeColor: 'purple', link: 'case-detail.html?id=2026-0418' },
+    ],
+    prevention: '以此案例为教训，全厂推广密封件 12 个月更换周期管理，并接入 PM 系统。',
+  },
+  '2026-0341': {
+    reporter: '王班长',
+    handler: '赵强',
+    dept: '生产一部',
+    faultCategory: '电气-驱动系统',
+    severity: '中',
+    faultPhenomenon: 'CNC-05 伺服驱动器报警 E-030，设备停机。重启后报警无法消除。',
+    rootCause: '驱动器散热风扇电机轴承损坏，风扇停转导致驱动器 IGBT 模块过热保护。上次保养为 2025-09，超过 6 个月保养周期。',
+    solutionSteps: [
+      { time: '10:00', content: '设备停机报警，操作员上报' },
+      { time: '10:20', content: '检查驱动器面板显示 E-030 过热报警' },
+      { time: '10:35', content: '检查散热风扇，发现风扇不转，手转有卡阻感' },
+      { time: '11:00', content: '更换散热风扇组件（型号: FAN-8025），恢复转动' },
+      { time: '11:30', content: '清除报警，试运行正常' },
+      { time: '14:00', content: '持续运行 2 小时，温度稳定 45°C' },
+    ],
+    parts: [
+      { code: 'FAN-8025', name: '伺服驱动器散热风扇', qty: 1, supplier: '台达电子' },
+    ],
+    refs: [
+      { text: 'CNC-05 伺服驱动器维护手册 — E-030 报警处理', type: '文档', typeColor: 'blue', link: 'doc-detail.html?id=D001' },
+    ],
+    prevention: '建议将驱动器散热风扇纳入 PM 巡检，每 3 个月检查风扇转动状态。',
+  },
+  '2026-0810': {
+    reporter: '王班长',
+    handler: '李工',
+    dept: '生产一部',
+    faultCategory: '机械-冷却系统',
+    severity: '高',
+    faultPhenomenon: 'CNC-07 切削液泵完全停转，无法供应冷却液，设备被迫停机。',
+    rootCause: '切削液泵电机因长期缺相运行导致绕组烧毁。排查发现供电接触器一相触点烧蚀，导致电机单相运行。',
+    solutionSteps: [
+      { time: '07:30', content: '操作员发现切削液无流量，设备停机' },
+      { time: '07:45', content: '维修到场，检查泵电机不转' },
+      { time: '08:00', content: '测量电机绕组，发现 U 相对地绝缘为零，确认烧毁' },
+      { time: '08:20', content: '排查供电回路，发现接触器 V 相触点严重烧蚀' },
+      { time: '09:00', content: '更换切削液泵电机（型号: MP-55-4）和接触器（型号: CJX2-2510）' },
+      { time: '11:00', content: '恢复供电，泵运行正常，流量 4.5L/min' },
+      { time: '11:30', content: '试加工合格，恢复生产' },
+    ],
+    parts: [
+      { code: 'MP-55-4', name: '切削液泵电机', qty: 1, supplier: '南阳防爆电机' },
+      { code: 'CJX2-2510', name: '交流接触器', qty: 1, supplier: '正泰电器' },
+    ],
+    refs: [
+      { text: 'CNC-07 冷却系统电气原理图', type: '文档', typeColor: 'blue', link: 'doc-detail.html?id=D001' },
+      { text: '2026-0712 CNC-03 冷却系统故障案例（相似度 65%）', type: '案例', typeColor: 'purple', link: 'case-detail.html?id=2026-0712' },
+    ],
+    prevention: '建议每月检查供电接触器触点状态，并在电机回路增加缺相保护继电器。',
+  },
+  '2026-0728': {
+    reporter: '王班长',
+    handler: '李工',
+    dept: '生产一部',
+    faultCategory: '电气-伺服系统',
+    severity: '低',
+    faultPhenomenon: 'CNC-07 Z 轴伺服器报警 Z-AXIS ERR，回零位置偏移 0.12mm，影响加工精度。',
+    rootCause: 'Z 轴伺服器位置参数漂移，上次标定时间 2025-10，超过 9 个月未重新标定。',
+    solutionSteps: [
+      { time: '14:00', content: '操作员发现 Z 轴回零报警，加工尺寸偏差' },
+      { time: '14:15', content: '检查伺服器参数，发现位置环增益偏移' },
+      { time: '14:30', content: '使用激光干涉仪重新标定 Z 轴位置参数' },
+      { time: '15:30', content: '标定完成，回零精度恢复至 0.01mm 以内' },
+      { time: '16:00', content: '试加工 3 件合格，恢复生产' },
+    ],
+    parts: [],
+    refs: [
+      { text: 'CNC-07 伺服器标定操作指导书 SOP-M-012', type: '文档', typeColor: 'blue', link: 'doc-detail.html?id=D002' },
+    ],
+    prevention: '建议 Z 轴伺服器每 6 个月进行一次精度标定，纳入 PM 计划。',
+  },
+};
+
+var detail = caseDetailsMap[c.id] || caseDetailsMap['2026-0712'];
+
+var html = '';
+html += '<div class="case-detail-header fade-in">';
+html += '<div class="cd-top">';
+html += '<span class="cd-id">#' + c.id + '</span>';
+html += '<span class="cd-tag equipment">' + ICONS['cpu'] + c.equipment + '</span>';
+if (c.verified) {
+  html += '<span class="cd-tag verified">' + ICONS['check-circle'] + '已验证</span>';
+} else {
+  html += '<span class="cd-tag unverified">' + ICONS['alert-triangle'] + '未闭环</span>';
+}
+html += '<span class="cd-tag similarity">' + ICONS['git-compare'] + '相似度 ' + c.similarity + '%</span>';
+html += '</div>';
+html += '<div class="cd-title">' + c.faultDesc + '</div>';
+html += '<div class="cd-subtitle">' + detail.faultCategory + ' · 严重等级: ' + detail.severity + ' · 发生日期: ' + c.date + '</div>';
+html += '</div>';
+
+// Warning banner for unverified cases
+if (!c.verified) {
+  html += '<div class="unverified-banner fade-in" style="background:rgba(245,158,11,.06);border:1px solid rgba(245,158,11,.2);border-radius:var(--radius-lg);padding:16px 20px;margin-bottom:16px;display:flex;gap:12px;align-items:flex-start">';
+  html += '<div style="color:#c2410c;flex-shrink:0;margin-top:2px">' + ICONS['alert-triangle'] + '</div>';
+  html += '<div>';
+  html += '<div style="font-size:14px;font-weight:600;color:#c2410c;margin-bottom:4px">该案例尚未闭环验证</div>';
+  html += '<div style="font-size:13px;color:var(--text-sub);line-height:1.5">本案例的解决方案未经正式审核，长期效果未跟踪确认。仅供参考，请结合实际工况独立判断方案有效性。引用此案例生成的诊断建议需额外人工复核。</div>';
+  html += '</div></div>';
+}
+
+html += '<div class="cd-body">';
+
+// Main content
+html += '<div class="cd-main">';
+
+// Fault phenomenon
+html += '<div class="cd-section fade-in"><div class="section-header">' + ICONS['alert-circle'] + '<h3>故障现象</h3></div>';
+html += '<div class="section-body"><p>' + detail.faultPhenomenon + '</p></div></div>';
+
+// Root cause
+html += '<div class="cd-section fade-in"><div class="section-header">' + ICONS['search'] + '<h3>根因分析</h3></div>';
+html += '<div class="section-body"><p>' + detail.rootCause + '</p></div></div>';
+
+// Solution timeline
+html += '<div class="cd-section fade-in"><div class="section-header">' + ICONS['list-ordered'] + '<h3>处理过程</h3></div>';
+html += '<div class="section-body"><div class="timeline">';
+detail.solutionSteps.forEach(function(s) {
+  html += '<div class="tl-item"><div class="tl-time">' + s.time + '</div><div class="tl-content">' + s.content + '</div></div>';
+});
+html += '</div></div></div>';
+
+// Prevention
+html += '<div class="cd-section fade-in"><div class="section-header">' + ICONS['shield'] + '<h3>预防措施</h3></div>';
+html += '<div class="section-body"><p>' + detail.prevention + '</p></div></div>';
+
+html += '</div>';
+
+// Aside
+html += '<div class="cd-aside">';
+
+// Verification status (only for unverified)
+if (!c.verified) {
+  html += '<div class="cd-section fade-in" style="border-color:rgba(245,158,11,.3)"><div class="section-header" style="background:rgba(245,158,11,.04)">' + ICONS['alert-triangle'] + '<h3 style="color:#c2410c">闭环状态</h3></div>';
+  html += '<div class="section-body">';
+  html += '<div style="display:flex;flex-direction:column;gap:10px">';
+  html += '<div style="display:flex;align-items:center;gap:8px;font-size:13px"><span style="width:20px;height:20px;border-radius:50%;background:rgba(16,185,129,.1);color:#059669;display:flex;align-items:center;justify-content:center;flex-shrink:0">' + ICONS['check'] + '</span><span style="color:var(--text)">故障已处理</span></div>';
+  html += '<div style="display:flex;align-items:center;gap:8px;font-size:13px"><span style="width:20px;height:20px;border-radius:50%;background:rgba(245,158,11,.12);color:#c2410c;display:flex;align-items:center;justify-content:center;flex-shrink:0">' + ICONS['alert-circle'] + '</span><span style="color:#c2410c">方案效果未跟踪</span></div>';
+  html += '<div style="display:flex;align-items:center;gap:8px;font-size:13px"><span style="width:20px;height:20px;border-radius:50%;background:rgba(245,158,11,.12);color:#c2410c;display:flex;align-items:center;justify-content:center;flex-shrink:0">' + ICONS['alert-circle'] + '</span><span style="color:#c2410c">审核人未确认</span></div>';
+  html += '<div style="display:flex;align-items:center;gap:8px;font-size:13px"><span style="width:20px;height:20px;border-radius:50%;background:rgba(245,158,11,.12);color:#c2410c;display:flex;align-items:center;justify-content:center;flex-shrink:0">' + ICONS['alert-circle'] + '</span><span style="color:#c2410c">知识库未收录</span></div>';
+  html += '</div>';
+  html += '<div style="margin-top:12px;padding:10px;background:rgba(245,158,11,.06);border-radius:var(--radius-sm);font-size:12px;color:var(--text-sub);line-height:1.5">该案例需由质量工程师跟踪设备运行 30 天无复发后，提交班组长审核，审核通过后方可标记为"已验证"并正式收录知识库。</div>';
+  html += '</div></div>';
+}
+
+// Info grid
+html += '<div class="cd-section fade-in"><div class="section-header">' + ICONS['info'] + '<h3>案例信息</h3></div>';
+html += '<div class="section-body"><div class="info-grid">';
+html += '<div class="info-item"><div class="ii-label">上报人</div><div class="ii-value">' + detail.reporter + '</div></div>';
+html += '<div class="info-item"><div class="ii-label">处理人</div><div class="ii-value">' + detail.handler + '</div></div>';
+html += '<div class="info-item"><div class="ii-label">所属部门</div><div class="ii-value">' + detail.dept + '</div></div>';
+html += '<div class="info-item"><div class="ii-label">处理耗时</div><div class="ii-value">' + c.duration + '</div></div>';
+html += '</div></div></div>';
+
+// Parts
+if (detail.parts.length > 0) {
+  html += '<div class="cd-section fade-in"><div class="section-header">' + ICONS['package'] + '<h3>更换备件</h3></div>';
+  html += '<div class="section-body"><table class="parts-table"><thead><tr><th>编号</th><th>名称</th><th>数量</th></tr></thead><tbody>';
+  detail.parts.forEach(function(p) {
+    html += '<tr><td style="font-family:var(--font-mono);font-size:12px">' + p.code + '</td><td>' + p.name + '</td><td>' + p.qty + '</td></tr>';
+  });
+  html += '</tbody></table></div></div>';
+}
+
+// References
+html += '<div class="cd-section fade-in"><div class="section-header">' + ICONS['link'] + '<h3>关联参考</h3></div>';
+html += '<div class="section-body"><div class="ref-list">';
+detail.refs.forEach(function(r) {
+  var tc = r.typeColor === 'blue' ? 'rgba(59,130,246,.1);color:#2563eb' : 'rgba(124,58,237,.1);color:#7c3aed';
+  var icon = r.type === '案例' ? ICONS['file-stack'] : ICONS['file-text'];
+  var arrow = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;color:var(--text-sub)"><path d="M7 17 17 7"/><path d="M7 7h10v10"/></svg>';
+  if (r.link) {
+    html += '<a href="' + r.link + '" class="ref-item" style="text-decoration:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:var(--radius-sm);border:1px solid var(--border);background:var(--surface);margin-bottom:8px;transition:all .15s" onmouseover="this.style.borderColor=\'var(--primary)\';this.style.background=\'var(--bg)\'" onmouseout="this.style.borderColor=\'var(--border)\';this.style.background=\'var(--surface)\'">' + icon + '<div class="ref-text" style="flex:1;font-size:13px;color:var(--text)">' + r.text + '</div><span class="ref-type" style="background:' + tc + '">' + r.type + '</span>' + arrow + '</a>';
+  } else {
+    html += '<div class="ref-item">' + icon + '<div class="ref-text">' + r.text + '</div><span class="ref-type" style="background:' + tc + '">' + r.type + '</span></div>';
+  }
+});
+html += '</div></div></div>';
+
+html += '</div>'; // aside
+html += '</div>'; // cd-body
+
+// === Closure workflow section ===
+var closureData = {
+  '2026-0712': {
+    steps: [
+      { status: 'completed', date: '2026-08-15', person: '李工', role: '维修工程师' },
+      { status: 'completed', date: '2026-09-14', person: '刘质量', role: '质量工程师', trackingDays: 30, trackingLog: [
+        { date: '08-16', status: 'ok', params: '主轴温度 55°C', note: '无异常' },
+        { date: '08-23', status: 'ok', params: '主轴温度 54°C', note: '运行稳定' },
+        { date: '08-30', status: 'ok', params: '主轴温度 56°C', note: '无异常' },
+        { date: '09-06', status: 'ok', params: '主轴温度 53°C', note: '无异常' },
+        { date: '09-13', status: 'ok', params: '主轴温度 55°C', note: '连续30天无复发' },
+      ], summary: '连续30天设备运行正常，主轴温度稳定在53-56°C区间，未再出现SP9050报警。方案有效。' },
+      { status: 'completed', date: '2026-09-15', person: '王班长', role: '班组长', result: 'approved', comment: '方案合理，跟踪数据充分，同意收录知识库。' },
+      { status: 'completed', date: '2026-09-15', person: '系统', role: '自动收录', kbId: 'KB-2026-0712', kbContent: '案例已生成结构化知识条目，包含故障现象、根因分析、处理方案和预防措施，向量化入库供RAG检索。' },
+    ]
+  },
+  '2026-0341': {
+    steps: [
+      { status: 'completed', date: '2026-08-15', person: '李工', role: '维修工程师' },
+      { status: 'current', date: '跟踪中', person: '刘质量', role: '质量工程师', trackingDays: 30, trackingLog: [
+        { date: '08-16', status: 'ok', params: '驱动器温度 45°C', note: '风扇运行正常' },
+        { date: '08-23', status: 'ok', params: '驱动器温度 44°C', note: '运行稳定' },
+        { date: '08-30', status: 'ok', params: '驱动器温度 46°C', note: '无异常' },
+        { date: '09-06', status: 'ok', params: '驱动器温度 45°C', note: '无异常' },
+        { date: '09-13', status: 'ok', params: '驱动器温度 45°C', note: '连续30天无复发，风扇运行正常' },
+      ] },
+      { status: 'pending', person: '王班长', role: '班组长' },
+      { status: 'pending', person: '系统', role: '自动收录' },
+    ]
+  },
+  '2026-0589': {
+    steps: [
+      { status: 'completed', date: '2026-07-20', person: '李工', role: '维修工程师' },
+      { status: 'completed', date: '2026-08-19', person: '刘质量', role: '质量工程师', trackingDays: 30, trackingLog: [
+        { date: '07-21', status: 'ok', params: '主轴电流正常', note: '无异常' },
+        { date: '07-28', status: 'ok', params: '主轴电流正常', note: '运行稳定' },
+        { date: '08-05', status: 'ok', params: '主轴电流正常', note: '无异常' },
+        { date: '08-12', status: 'ok', params: '主轴电流正常', note: '无异常' },
+        { date: '08-19', status: 'ok', params: '主轴电流正常', note: '连续30天无复发' },
+      ], summary: '调整进给速度后连续30天运行正常，主轴电流稳定在额定范围内，方案有效。' },
+      { status: 'completed', date: '2026-08-20', person: '王班长', role: '班组长', result: 'approved', comment: '方案简单有效，同意收录。' },
+      { status: 'completed', date: '2026-08-20', person: '系统', role: '自动收录', kbId: 'KB-2026-0589', kbContent: '案例已生成结构化知识条目，供RAG检索。' },
+    ]
+  },
+  '2026-0623': {
+    steps: [
+      { status: 'completed', date: '2026-06-23', person: '李工', role: '维修工程师' },
+      { status: 'completed', date: '2026-07-23', person: '刘质量', role: '质量工程师', trackingDays: 30, trackingLog: [
+        { date: '06-24', status: 'ok', params: '良率 98.6%', note: '尺寸恢复正常' },
+        { date: '07-01', status: 'ok', params: '良率 98.8%', note: '稳定' },
+        { date: '07-10', status: 'ok', params: '良率 98.5%', note: '无异常' },
+        { date: '07-17', status: 'ok', params: '良率 98.7%', note: '无异常' },
+        { date: '07-23', status: 'ok', params: '良率 98.6%', note: '连续30天合格' },
+      ], summary: '更换刀片后连续30天良率稳定在98.5%以上，方案有效。建议接入刀具寿命管理。' },
+      { status: 'completed', date: '2026-07-24', person: '王班长', role: '班组长', result: 'approved', comment: '跟踪数据充分，预防措施到位，同意收录。' },
+      { status: 'completed', date: '2026-07-24', person: '系统', role: '自动收录', kbId: 'KB-2026-0623', kbContent: '案例已收录，刀具寿命预警建议已推送至PM系统。' },
+    ]
+  },
+  '2026-0418': {
+    steps: [
+      { status: 'completed', date: '2026-04-18', person: '李工', role: '维修工程师' },
+      { status: 'completed', date: '2026-05-18', person: '刘质量', role: '质量工程师', trackingDays: 30, trackingLog: [
+        { date: '04-19', status: 'ok', params: '压力 12.2MPa', note: '正常' },
+        { date: '05-02', status: 'ok', params: '压力 12.1MPa', note: '稳定' },
+        { date: '05-18', status: 'ok', params: '压力 12.2MPa', note: '连续30天正常' },
+      ], summary: '更换密封件后压力持续稳定，方案有效。' },
+      { status: 'completed', date: '2026-05-19', person: '王班长', role: '班组长', result: 'approved', comment: '同意收录。' },
+      { status: 'completed', date: '2026-05-19', person: '系统', role: '自动收录', kbId: 'KB-2026-0418', kbContent: '案例已收录。' },
+    ]
+  },
+  '2025-1203': {
+    steps: [
+      { status: 'completed', date: '2025-12-03', person: '赵强', role: '维修工程师' },
+      { status: 'completed', date: '2026-01-02', person: '刘质量', role: '质量工程师', trackingDays: 30, trackingLog: [
+        { date: '12-04', status: 'ok', params: '压力 12.0MPa', note: '正常' },
+        { date: '12-20', status: 'ok', params: '压力 12.1MPa', note: '稳定' },
+        { date: '01-02', status: 'ok', params: '压力 12.0MPa', note: '连续30天正常' },
+      ], summary: '更换密封件和液压油后压力持续稳定。' },
+      { status: 'completed', date: '2026-01-03', person: '王班长', role: '班组长', result: 'approved', comment: '同意收录。以此案例为教训推广密封件周期管理。' },
+      { status: 'completed', date: '2026-01-03', person: '系统', role: '自动收录', kbId: 'KB-2025-1203', kbContent: '案例已收录，全厂密封件更换周期已更新。' },
+    ]
+  },
+  '2026-0810': {
+    steps: [
+      { status: 'completed', date: '2026-08-10', person: '李工', role: '维修工程师' },
+      { status: 'current', date: '跟踪中', person: '刘质量', role: '质量工程师', trackingDays: 2, trackingLog: [
+        { date: '08-19', status: 'ok', params: '泵流量 4.5L/min', note: '电机运行正常' },
+        { date: '08-20', status: 'ok', params: '泵流量 4.4L/min', note: '无异常' },
+      ] },
+      { status: 'pending', person: '王班长', role: '班组长' },
+      { status: 'pending', person: '系统', role: '自动收录' },
+    ]
+  },
+  '2026-0728': {
+    steps: [
+      { status: 'completed', date: '2026-07-28', person: '李工', role: '维修工程师' },
+      { status: 'completed', date: '2026-08-27', person: '刘质量', role: '质量工程师', trackingDays: 30, trackingLog: [
+        { date: '07-29', status: 'ok', params: 'Z轴回零 0.01mm', note: '正常' },
+        { date: '08-13', status: 'ok', params: 'Z轴回零 0.01mm', note: '稳定' },
+        { date: '08-27', status: 'ok', params: 'Z轴回零 0.01mm', note: '连续30天正常' },
+      ], summary: '重新标定后Z轴精度持续稳定，方案有效。' },
+      { status: 'completed', date: '2026-08-28', person: '王班长', role: '班组长', result: 'approved', comment: '同意收录。' },
+      { status: 'completed', date: '2026-08-28', person: '系统', role: '自动收录', kbId: 'KB-2026-0728', kbContent: '案例已收录。' },
+    ]
+  },
+};
+
+var closure = closureData[c.id] || closureData['2026-0341'];
+var steps = closure.steps;
+
+html += '<div class="closure-section fade-in">';
+html += '<div class="cs-header"><h3>' + ICONS['git-merge'] + '闭环审核流程</h3>';
+var allCompleted = steps.every(function(s) { return s.status === 'completed'; });
+if (allCompleted) {
+  html += '<span class="badge green">' + ICONS['check-circle'] + '已闭环</span>';
+} else {
+  html += '<span class="badge orange">' + ICONS['alert-triangle'] + '未闭环</span>';
+}
+html += '</div>';
+html += '<div class="cs-body"><div class="stepper">';
+
+var stepNames = ['故障处理', '效果跟踪', '班组长审核', '收录知识库'];
+
+steps.forEach(function(s, i) {
+  var cls = s.status;
+  html += '<div class="step ' + cls + '" id="step-' + i + '">';
+  
+  // Marker
+  if (s.status === 'completed') {
+    html += '<div class="step-marker">' + ICONS['check'] + '</div>';
+  } else if (s.status === 'current') {
+    html += '<div class="step-marker">' + (i + 1) + '</div>';
+  } else if (s.status === 'rejected') {
+    html += '<div class="step-marker">' + ICONS['x'] + '</div>';
+  } else {
+    html += '<div class="step-marker">' + (i + 1) + '</div>';
+  }
+  
+  html += '<div class="step-content">';
+  html += '<div class="step-title">' + stepNames[i] + '</div>';
+  html += '<div class="step-meta">' + s.role + ' · ' + s.person;
+  if (s.date && s.date !== '跟踪中') html += ' · ' + s.date;
+  if (s.date === '跟踪中') html += ' · ' + s.date;
+  html += '</div>';
+  
+  // Step 1: completed - show brief
+  if (i === 0 && s.status === 'completed') {
+    html += '<div class="step-detail" style="color:var(--text-sub)">故障已处理，方案已执行。详见上方"处理过程"时间线。</div>';
+  }
+  
+  // Step 2: tracking
+  if (i === 1) {
+    if (s.status === 'completed' || s.status === 'current') {
+      // Tracking progress bar
+      var pct = Math.round((s.trackingDays / 30) * 100);
+      html += '<div class="tracking-progress">';
+      html += '<div class="tp-bar"><div class="tp-fill" style="width:' + pct + '%"></div></div>';
+      html += '<div class="tp-text">' + s.trackingDays + '/30 天 (' + pct + '%)</div>';
+      html += '</div>';
+      
+      // Tracking log
+      if (s.trackingLog && s.trackingLog.length > 0) {
+        html += '<div class="tracking-log"><table>';
+        html += '<thead><tr><th>日期</th><th>设备状态</th><th>关键参数</th><th>备注</th></tr></thead><tbody>';
+        s.trackingLog.forEach(function(t) {
+          var stClass = t.status === 'ok' ? 'status-ok' : 'status-warn';
+          var stText = t.status === 'ok' ? '正常' : '异常';
+          html += '<tr><td>' + t.date + '</td><td class="' + stClass + '">' + stText + '</td><td>' + t.params + '</td><td>' + t.note + '</td></tr>';
+        });
+        html += '</tbody></table></div>';
+      }
+      
+      // Summary (completed only)
+      if (s.summary) {
+        html += '<div class="step-detail" style="margin-top:8px;padding:10px;background:var(--bg);border-radius:var(--radius-sm);border:1px solid var(--border)"><strong>跟踪结论：</strong>' + s.summary + '</div>';
+      }
+      
+      // Action button (current only - submit tracking report)
+      if (s.status === 'current' && s.trackingDays >= 30) {
+        html += '<div class="step-actions" id="tracking-actions">';
+        html += '<button class="btn-primary" onclick="submitTracking()">' + ICONS['send'] + '提交跟踪报告</button>';
+        html += '</div>';
+      } else if (s.status === 'current') {
+        html += '<div class="step-detail" style="color:var(--text-sub);font-size:12px;margin-top:8px">跟踪期未满30天，暂无法提交审核。系统每日自动采集IoT数据，质量工程师可补充人工观察记录。</div>';
+      }
+    }
+  }
+  
+  // Step 3: review
+  if (i === 2) {
+    if (s.status === 'completed') {
+      if (s.result === 'approved') {
+        html += '<div class="approval-result approved">' + ICONS['check-circle'] + '审核通过</div>';
+        html += '<div class="step-detail" style="margin-top:4px">审核意见：' + s.comment + '</div>';
+      } else {
+        html += '<div class="approval-result rejected">' + ICONS['x-circle'] + '审核退回</div>';
+        html += '<div class="step-detail" style="margin-top:4px">退回原因：' + s.comment + '</div>';
+      }
+    } else if (s.status === 'current') {
+      // Review box with approve/reject buttons
+      html += '<div class="review-box">';
+      html += '<div class="rb-label">审核意见</div>';
+      html += '<textarea id="reviewComment" placeholder="请输入审核意见..."></textarea>';
+      html += '<div class="step-actions">';
+      html += '<button class="btn-success" onclick="approveCase()">' + ICONS['check'] + '通过审核</button>';
+      html += '<button class="btn-danger" onclick="rejectCase()">' + ICONS['x'] + '退回补充</button>';
+      html += '</div>';
+      html += '</div>';
+    } else {
+      html += '<div class="step-detail" style="color:var(--text-sub)">待效果跟踪完成后自动触发审核流程。</div>';
+    }
+  }
+  
+  // Step 4: knowledge base
+  if (i === 3) {
+    if (s.status === 'completed') {
+      html += '<div class="kb-entry">';
+      html += '<div class="ke-label">' + ICONS['database'] + '知识库条目 ' + (s.kbId || '') + '</div>';
+      html += '<div class="ke-content">' + s.kbContent + '</div>';
+      html += '</div>';
+    } else if (s.status === 'current') {
+      html += '<div class="step-detail" style="color:var(--primary)">正在向量化入库...</div>';
+    } else {
+      html += '<div class="step-detail" style="color:var(--text-sub)">审核通过后系统自动执行：生成结构化知识条目 → 向量化 → 入库供RAG检索。</div>';
+    }
+  }
+  
+  html += '</div>'; // step-content
+  html += '</div>'; // step
+});
+
+html += '</div>'; // stepper
+html += '</div>'; // cs-body
+html += '</div>'; // closure-section
+
+document.getElementById('caseDetail').innerHTML = html;
+
+// === Interactive closure workflow ===
+function submitTracking() {
+  var step1 = document.getElementById('step-1');
+  var step2 = document.getElementById('step-2');
+  var actions = document.getElementById('tracking-actions');
+  if (!actions) return;
+  actions.innerHTML = '<span style="color:var(--text-sub);font-size:13px">' + ICONS['loader'] + ' 正在提交跟踪报告...</span>';
+  setTimeout(function() {
+    step1.classList.remove('current');
+    step1.classList.add('completed');
+    var marker = step1.querySelector('.step-marker');
+    marker.innerHTML = ICONS['check'];
+    marker.style.background = 'rgba(16,185,129,.12)';
+    marker.style.color = '#059669';
+    marker.style.borderColor = 'rgba(16,185,129,.3)';
+    var detail = step1.querySelector('.step-detail');
+    if (detail) {
+      detail.innerHTML = '<strong>跟踪结论：</strong>连续30天设备运行正常，未出现复发。方案有效，提交审核。';
+      detail.style.display = 'block';
+    }
+    // Show tracking summary
+    var actionsParent = actions.parentNode;
+    actionsParent.removeChild(actions);
+    // Enable step 3
+    if (step2) {
+      step2.classList.remove('pending');
+      step2.classList.add('current');
+      var marker2 = step2.querySelector('.step-marker');
+      marker2.style.background = 'rgba(59,130,246,.12)';
+      marker2.style.color = '#2563eb';
+      marker2.style.borderColor = 'rgba(59,130,246,.4)';
+      // Add review box
+      var content = step2.querySelector('.step-content');
+      var pendingDetail = content.querySelector('.step-detail');
+      if (pendingDetail) pendingDetail.remove();
+      var rb = document.createElement('div');
+      rb.className = 'review-box';
+      rb.innerHTML = '<div class="rb-label">审核意见</div><textarea id="reviewComment" placeholder="请输入审核意见..."></textarea><div class="step-actions"><button class="btn-success" onclick="approveCase()">' + ICONS['check'] + '通过审核</button><button class="btn-danger" onclick="rejectCase()">' + ICONS['x'] + '退回补充</button></div>';
+      content.appendChild(rb);
+    }
+  }, 800);
+}
+
+function approveCase() {
+  var step2 = document.getElementById('step-2');
+  var step3 = document.getElementById('step-3');
+  var comment = document.getElementById('reviewComment');
+  var commentText = (comment && comment.value) ? comment.value : '方案有效，同意收录知识库。';
+  if (step2) {
+    step2.classList.remove('current');
+    step2.classList.add('completed');
+    var marker = step2.querySelector('.step-marker');
+    marker.innerHTML = ICONS['check'];
+    marker.style.background = 'rgba(16,185,129,.12)';
+    marker.style.color = '#059669';
+    marker.style.borderColor = 'rgba(16,185,129,.3)';
+    var content = step2.querySelector('.step-content');
+    var rb = content.querySelector('.review-box');
+    if (rb) rb.remove();
+    var result = document.createElement('div');
+    result.className = 'approval-result approved';
+    result.innerHTML = ICONS['check-circle'] + '审核通过';
+    content.appendChild(result);
+    var detail = document.createElement('div');
+    detail.className = 'step-detail';
+    detail.style.marginTop = '4px';
+    detail.innerHTML = '审核意见：' + commentText;
+    content.appendChild(detail);
+  }
+  // Trigger step 4
+  if (step3) {
+    setTimeout(function() {
+      step3.classList.remove('pending');
+      step3.classList.add('current');
+      var marker3 = step3.querySelector('.step-marker');
+      marker3.style.background = 'rgba(59,130,246,.12)';
+      marker3.style.color = '#2563eb';
+      marker3.style.borderColor = 'rgba(59,130,246,.4)';
+      var content3 = step3.querySelector('.step-content');
+      var pendingDetail = content3.querySelector('.step-detail');
+      if (pendingDetail) {
+        pendingDetail.innerHTML = '<span style="color:var(--primary)">正在向量化入库...</span>';
+      }
+      // Auto-complete after 1s
+      setTimeout(function() {
+        step3.classList.remove('current');
+        step3.classList.add('completed');
+        marker3.innerHTML = ICONS['check'];
+        marker3.style.background = 'rgba(16,185,129,.12)';
+        marker3.style.color = '#059669';
+        marker3.style.borderColor = 'rgba(16,185,129,.3)';
+        var content3b = step3.querySelector('.step-content');
+        var loading = content3b.querySelector('.step-detail');
+        if (loading) loading.remove();
+        var kb = document.createElement('div');
+        kb.className = 'kb-entry';
+        kb.innerHTML = '<div class="ke-label">' + ICONS['database'] + '知识库条目 KB-' + c.id + '</div><div class="ke-content">案例已生成结构化知识条目，包含故障现象、根因分析、处理方案和预防措施，向量化入库供RAG检索。</div>';
+        content3b.appendChild(kb);
+        // Update header badge
+        var badge = document.querySelector('.closure-section .cs-header .badge');
+        if (badge) {
+          badge.className = 'badge green';
+          badge.innerHTML = ICONS['check-circle'] + '已闭环';
+        }
+      }, 1000);
+    }, 300);
+  }
+}
+
+function rejectCase() {
+  var step2 = document.getElementById('step-2');
+  var step1 = document.getElementById('step-1');
+  var comment = document.getElementById('reviewComment');
+  var commentText = (comment && comment.value) ? comment.value : '跟踪数据不充分，需补充观察。';
+  if (step2) {
+    step2.classList.remove('current');
+    var content = step2.querySelector('.step-content');
+    var rb = content.querySelector('.review-box');
+    if (rb) rb.remove();
+    var result = document.createElement('div');
+    result.className = 'approval-result rejected';
+    result.innerHTML = ICONS['x-circle'] + '审核退回';
+    content.appendChild(result);
+    var detail = document.createElement('div');
+    detail.className = 'step-detail';
+    detail.style.marginTop = '4px';
+    detail.innerHTML = '退回原因：' + commentText;
+    content.appendChild(detail);
+    // Reset step 1 to current
+    setTimeout(function() {
+      step1.classList.remove('completed');
+      step1.classList.add('current');
+      var marker1 = step1.querySelector('.step-marker');
+      marker1.innerHTML = '2';
+      marker1.style.background = 'rgba(59,130,246,.12)';
+      marker1.style.color = '#2563eb';
+      marker1.style.borderColor = 'rgba(59,130,246,.4)';
+      var content1 = step1.querySelector('.step-content');
+      var oldDetail = content1.querySelector('.step-detail');
+      if (oldDetail) oldDetail.remove();
+      var note = document.createElement('div');
+      note.className = 'step-detail';
+      note.style.color = '#c2410c';
+      note.innerHTML = '审核退回，需重新跟踪。请在补充观察记录后重新提交。';
+      content1.appendChild(note);
+    }, 500);
+  }
+}
+</script>
+</body>
+</html>

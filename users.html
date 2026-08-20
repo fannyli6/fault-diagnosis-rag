@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>智诊 RAG — 用户管理</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+.users-toolbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+.users-toolbar .search-wrap{display:flex;align-items:center;gap:8px;flex:1;max-width:360px;position:relative}
+.users-toolbar .search-wrap svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:16px;height:16px;color:var(--text-sub)}
+.users-toolbar .search-wrap .input{padding-left:36px}
+.role-filter{display:flex;gap:6px;margin-bottom:16px;flex-wrap:wrap}
+.role-filter .rf-item{padding:6px 14px;border-radius:20px;font-size:13px;cursor:pointer;border:1px solid var(--border);background:var(--surface);color:var(--text-sub);font-weight:500;transition:all .15s}
+.role-filter .rf-item:hover{border-color:var(--primary);color:var(--text)}
+.role-filter .rf-item.active{background:var(--primary);color:#fff;border-color:var(--primary)}
+
+.user-table td .user-cell{display:flex;align-items:center;gap:10px}
+.user-table td .user-cell .avatar{width:36px;height:36px;border-radius:50%;background:var(--primary);display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px;font-weight:700;flex-shrink:0}
+.user-table td .user-cell .user-info .uname{font-size:13px;font-weight:600;color:var(--text)}
+.user-table td .user-cell .user-info .uemail{font-size:12px;color:var(--text-sub)}
+
+.role-badge{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:4px;font-size:12px;font-weight:600}
+.role-badge svg{width:12px;height:12px}
+.role-badge.admin{background:rgba(124,58,237,.1);color:#7c3aed}
+.role-badge.engineer{background:rgba(59,130,246,.1);color:#2563eb}
+.role-badge.leader{background:rgba(16,185,129,.1);color:#059669}
+.role-badge.planner{background:rgba(234,88,12,.1);color:#c2410c}
+.role-badge.quality{background:rgba(13,148,136,.1);color:#0d9488}
+
+.status-dot{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-sub)}
+.status-dot::before{content:'';width:8px;height:8px;border-radius:50%}
+.status-dot.active::before{background:var(--success)}
+.status-dot.inactive::before{background:var(--text-sub)}
+
+.action-btns{display:flex;gap:4px}
+.action-btn{width:32px;height:32px;border-radius:6px;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;background:transparent;color:var(--text-sub);transition:all .15s}
+.action-btn:hover{background:var(--surface2);color:var(--text)}
+.action-btn.edit:hover{color:var(--primary)}
+.action-btn.del:hover{color:var(--danger);background:rgba(239,68,68,.08)}
+.action-btn svg{width:15px;height:15px}
+
+/* Modal */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:300;display:none;align-items:center;justify-content:center;padding:20px}
+.modal-overlay.show{display:flex}
+.modal{background:var(--surface);border-radius:var(--radius-lg);width:100%;max-width:480px;box-shadow:var(--shadow-lg);max-height:90vh;display:flex;flex-direction:column}
+.modal-header{padding:18px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.modal-header h3{margin:0;font-size:16px}
+.modal-close{background:none;border:none;cursor:pointer;color:var(--text-sub);padding:4px;border-radius:var(--radius-sm);display:flex}
+.modal-close:hover{background:var(--surface2);color:var(--text)}
+.modal-close svg{width:18px;height:18px}
+.modal-body{padding:20px;overflow-y:auto;flex:1}
+.modal-footer{padding:14px 20px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:8px}
+
+.form-row{margin-bottom:14px}
+.form-row label{display:block;font-size:13px;font-weight:600;color:var(--text);margin-bottom:6px}
+.form-row input,.form-row select{width:100%;padding:10px 12px;background:var(--bg);border:1.5px solid var(--border);border-radius:var(--radius-sm);color:var(--text);font-size:14px;font-family:inherit;outline:none;transition:all .15s}
+.form-row input:focus,.form-row select:focus{border-color:var(--primary);background:var(--surface)}
+.form-row-2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+
+.empty-state-users{text-align:center;padding:60px 20px;color:var(--text-sub)}
+.empty-state-users svg{width:48px;height:48px;margin-bottom:12px;opacity:.4}
+
+.stat-row{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px}
+</style>
+</head>
+<body data-page="users">
+<div class="app-shell">
+<aside class="app-nav" id="appNav"></aside>
+<div class="app-content">
+<header class="app-topbar">
+<div class="breadcrumb" id="breadcrumb"></div>
+<div class="topbar-actions"><span class="status-dot"></span><span class="status-text">系统运行中</span></div>
+</header>
+<div class="page-body">
+
+<div class="stat-row" id="statRow"></div>
+
+<div class="card">
+<div class="card-header">
+<h3>用户列表</h3>
+<button class="btn btn-primary" id="addBtn" onclick="openModal()"></button>
+</div>
+<div class="card-body" style="padding-bottom:8px">
+<div class="users-toolbar">
+<div class="search-wrap" id="searchWrap">
+<input type="text" class="input" id="searchInput" placeholder="搜索用户名、姓名、部门..." oninput="filterUsers()">
+</div>
+</div>
+<div class="role-filter" id="roleFilter"></div>
+</div>
+<div class="table-wrap" style="padding:0 16px 16px">
+<table class="user-table">
+<thead>
+<tr>
+<th>用户</th>
+<th>角色</th>
+<th>部门</th>
+<th>手机</th>
+<th>状态</th>
+<th>最后登录</th>
+<th style="text-align:right;width:80px">操作</th>
+</tr>
+</thead>
+<tbody id="userTableBody"></tbody>
+</table>
+<div class="empty-state-users" id="emptyState" style="display:none"></div>
+</div>
+</div>
+
+</div>
+</div>
+</div>
+
+<!-- Modal -->
+<div class="modal-overlay" id="modalOverlay" onclick="if(event.target===this)closeModal()">
+<div class="modal">
+<div class="modal-header">
+<h3 id="modalTitle">新增用户</h3>
+<button class="modal-close" onclick="closeModal()" id="modalCloseBtn"></button>
+</div>
+<div class="modal-body">
+<div class="form-row-2">
+<div class="form-row"><label>姓名</label><input type="text" id="f_name" placeholder="请输入姓名"></div>
+<div class="form-row"><label>账号</label><input type="text" id="f_username" placeholder="请输入账号"></div>
+</div>
+<div class="form-row"><label>初始密码</label><input type="text" id="f_password" value="123456" placeholder="请输入初始密码"></div>
+<div class="form-row-2">
+<div class="form-row">
+<label>角色</label>
+<select id="f_role">
+<option value="engineer">维修工程师</option>
+<option value="leader">班组长</option>
+<option value="planner">计划员</option>
+<option value="quality">质量工程师</option>
+<option value="admin">系统管理员</option>
+</select>
+</div>
+<div class="form-row">
+<label>状态</label>
+<select id="f_status">
+<option value="active">启用</option>
+<option value="inactive">禁用</option>
+</select>
+</div>
+</div>
+<div class="form-row-2">
+<div class="form-row"><label>部门</label><input type="text" id="f_dept" placeholder="请输入部门"></div>
+<div class="form-row"><label>手机</label><input type="text" id="f_phone" placeholder="请输入手机号"></div>
+</div>
+<div class="form-row"><label>邮箱</label><input type="email" id="f_email" placeholder="请输入邮箱"></div>
+</div>
+<div class="modal-footer">
+<button class="btn btn-ghost" onclick="closeModal()">取消</button>
+<button class="btn btn-primary" id="modalSubmitBtn" onclick="submitUser()">确认</button>
+</div>
+</div>
+</div>
+
+<script src="mock.js"></script>
+<script>
+(function() {
+  var user = getCurrentUser();
+  if (!user || user.role !== 'admin') {
+    alert('无权访问：仅系统管理员可查看用户管理模块');
+    window.location.href = 'index.html';
+    return;
+  }
+})();
+</script>
+<script>
+document.getElementById('appNav').innerHTML = renderNav('users');
+document.getElementById('breadcrumb').innerHTML = ICONS['chevron-right'] + '<span>用户管理</span>';
+document.getElementById('searchWrap').innerHTML = ICONS['search'] + document.getElementById('searchWrap').innerHTML;
+document.getElementById('addBtn').innerHTML = ICONS['plus'] + '<span>新增用户</span>';
+document.getElementById('modalCloseBtn').innerHTML = ICONS['x'];
+document.getElementById('emptyState').innerHTML = ICONS['users'] + '<div style="font-size:14px;margin-top:8px">暂无匹配的用户</div>';
+
+var usersData = JSON.parse(JSON.stringify(getUsers()));
+var currentFilter = 'all';
+var editId = null;
+
+function renderStats() {
+  var total = usersData.length;
+  var active = usersData.filter(function(u){return u.status==='active'}).length;
+  var engineers = usersData.filter(function(u){return u.role==='engineer'}).length;
+  var admins = usersData.filter(function(u){return u.role==='admin'}).length;
+  var stats = [
+    { label: '总用户数', value: total, icon: 'users', color: 'blue' },
+    { label: '活跃用户', value: active, icon: 'check-circle', color: 'green' },
+    { label: '维修工程师', value: engineers, icon: 'wrench', color: 'doc' },
+    { label: '管理员', value: admins, icon: 'shield', color: 'purple' },
+  ];
+  var html = '';
+  stats.forEach(function(s) {
+    html += '<div class="stat-card ' + s.color + ' fade-in"><div class="stat-icon">' + ICONS[s.icon] + '</div>' +
+      '<div><div class="stat-value">' + s.value + '</div><div class="stat-label">' + s.label + '</div></div></div>';
+  });
+  document.getElementById('statRow').innerHTML = html;
+}
+
+function renderRoleFilter() {
+  var roles = [
+    { key: 'all', label: '全部' },
+    { key: 'admin', label: '系统管理员' },
+    { key: 'engineer', label: '维修工程师' },
+    { key: 'leader', label: '班组长' },
+    { key: 'planner', label: '计划员' },
+    { key: 'quality', label: '质量工程师' },
+  ];
+  var html = '';
+  roles.forEach(function(r) {
+    html += '<div class="rf-item' + (currentFilter===r.key?' active':'') + '" onclick="setFilter(\''+r.key+'\')">' + r.label + '</div>';
+  });
+  document.getElementById('roleFilter').innerHTML = html;
+}
+
+function setFilter(key) {
+  currentFilter = key;
+  renderRoleFilter();
+  filterUsers();
+}
+
+function filterUsers() {
+  var kw = document.getElementById('searchInput').value.trim().toLowerCase();
+  var tbody = document.getElementById('userTableBody');
+  var empty = document.getElementById('emptyState');
+  var filtered = usersData.filter(function(u) {
+    if (currentFilter !== 'all' && u.role !== currentFilter) return false;
+    if (kw && u.name.toLowerCase().indexOf(kw) === -1 && u.username.toLowerCase().indexOf(kw) === -1 && u.dept.toLowerCase().indexOf(kw) === -1) return false;
+    return true;
+  });
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = '';
+    empty.style.display = 'block';
+    return;
+  }
+  empty.style.display = 'none';
+
+  var html = '';
+  filtered.forEach(function(u) {
+    var roleLabel = ROLE_MAP[u.role] ? ROLE_MAP[u.role].label : u.role;
+    var roleIcon = u.role === 'admin' ? ICONS['shield'] : (u.role === 'engineer' ? ICONS['wrench'] : ICONS['user']);
+    var avatarChar = u.name.charAt(0);
+    html += '<tr class="fade-in">' +
+      '<td><div class="user-cell"><div class="avatar">' + avatarChar + '</div>' +
+      '<div class="user-info"><div class="uname">' + u.name + '</div><div class="uemail">' + u.username + '</div></div></div></td>' +
+      '<td><span class="role-badge ' + u.role + '">' + roleIcon + roleLabel + '</span></td>' +
+      '<td>' + u.dept + '</td>' +
+      '<td>' + u.phone + '</td>' +
+      '<td><span class="status-dot ' + u.status + '">' + (u.status==='active'?'启用':'禁用') + '</span></td>' +
+      '<td style="color:var(--text-sub);font-size:13px">' + u.lastLogin + '</td>' +
+      '<td style="text-align:right"><div class="action-btns">' +
+        '<button class="action-btn edit" title="编辑" onclick="editUser(' + u.id + ')">' + ICONS['edit'] + '</button>' +
+        '<button class="action-btn del" title="删除" onclick="deleteUser(' + u.id + ')">' + ICONS['trash'] + '</button>' +
+      '</div></td>' +
+    '</tr>';
+  });
+  tbody.innerHTML = html;
+}
+
+function openModal(isEdit) {
+  document.getElementById('modalOverlay').classList.add('show');
+  document.getElementById('modalTitle').textContent = isEdit ? '编辑用户' : '新增用户';
+  document.getElementById('modalSubmitBtn').textContent = isEdit ? '保存修改' : '确认新增';
+}
+
+function closeModal() {
+  document.getElementById('modalOverlay').classList.remove('show');
+  editId = null;
+  ['f_name','f_username','f_password','f_dept','f_phone','f_email'].forEach(function(id){document.getElementById(id).value='';});
+  document.getElementById('f_role').value = 'engineer';
+  document.getElementById('f_status').value = 'active';
+  document.getElementById('f_password').value = '123456';
+}
+
+function editUser(id) {
+  var u = usersData.find(function(x){return x.id===id;});
+  if (!u) return;
+  editId = id;
+  document.getElementById('f_name').value = u.name;
+  document.getElementById('f_username').value = u.username;
+  document.getElementById('f_password').value = u.password;
+  document.getElementById('f_role').value = u.role;
+  document.getElementById('f_status').value = u.status;
+  document.getElementById('f_dept').value = u.dept;
+  document.getElementById('f_phone').value = u.phone;
+  document.getElementById('f_email').value = u.email;
+  openModal(true);
+}
+
+function submitUser() {
+  var name = document.getElementById('f_name').value.trim();
+  var username = document.getElementById('f_username').value.trim();
+  if (!name || !username) { alert('请填写姓名和账号'); return; }
+
+  var data = {
+    name: name,
+    username: username,
+    password: document.getElementById('f_password').value.trim() || '123456',
+    role: document.getElementById('f_role').value,
+    status: document.getElementById('f_status').value,
+    dept: document.getElementById('f_dept').value.trim() || '未分配',
+    phone: document.getElementById('f_phone').value.trim(),
+    email: document.getElementById('f_email').value.trim(),
+    lastLogin: '—',
+    createdAt: '2026-08-19',
+  };
+
+  if (editId) {
+    var idx = usersData.findIndex(function(u){return u.id===editId;});
+    if (idx > -1) usersData[idx] = Object.assign({}, usersData[idx], data);
+  } else {
+    data.id = Date.now();
+    usersData.unshift(data);
+  }
+  renderStats();
+  filterUsers();
+  closeModal();
+}
+
+function deleteUser(id) {
+  var u = usersData.find(function(x){return x.id===id;});
+  if (!u) return;
+  if (!confirm('确定要删除用户「' + u.name + '」吗？')) return;
+  usersData = usersData.filter(function(x){return x.id !== id;});
+  renderStats();
+  filterUsers();
+}
+
+renderStats();
+renderRoleFilter();
+filterUsers();
+</script>
+</body>
+</html>

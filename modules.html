@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>智诊 RAG — 模块管理</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+.page-tabs{display:flex;gap:4px;margin-bottom:20px;border-bottom:1px solid var(--border)}
+.page-tab{padding:10px 16px;font-size:14px;color:var(--text-sub);cursor:pointer;border-bottom:2px solid transparent;transition:all .15s;font-weight:500}
+.page-tab.active{color:var(--primary);border-bottom-color:var(--primary)}
+.page-tab:hover{color:var(--text)}
+
+.metric-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:24px}
+.metric-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:18px}
+.metric-card .m-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.metric-card .m-name{font-size:13px;color:var(--text-sub);font-weight:600}
+.metric-card .m-trend{font-size:11px;display:flex;align-items:center;gap:3px}
+.metric-card .m-trend.up{color:var(--success)}
+.metric-card .m-trend.stable{color:var(--text-sub)}
+.metric-card .m-value{font-family:var(--font-display);font-size:32px;font-weight:700;color:var(--text);margin-bottom:8px}
+.metric-card .m-target{font-size:12px;color:var(--text-sub)}
+.metric-card .m-bar{margin-top:10px}
+
+.module-row{display:flex;align-items:center;gap:16px;padding:16px;border-bottom:1px solid var(--border)}
+.module-row:last-child{border-bottom:none}
+.module-row:hover{background:var(--surface2)}
+.module-icon{width:40px;height:40px;border-radius:var(--radius-sm);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.module-icon.core{background:rgba(124,58,237,.12)}.module-icon.core svg{color:#7c3aed}
+.module-icon.doc{background:rgba(59,130,246,.12)}.module-icon.doc svg{color:#2563eb}
+.module-icon.db{background:rgba(234,88,12,.12)}.module-icon.db svg{color:#c2410c}
+.module-icon.iot{background:rgba(13,148,136,.12)}.module-icon.iot svg{color:#0d9488}
+.module-icon.case{background:rgba(124,58,237,.12)}.module-icon.case svg{color:#7c3aed}
+.module-icon.gen{background:rgba(16,185,129,.12)}.module-icon.gen svg{color:#059669}
+.module-info{flex:1;min-width:0}
+.module-info .m-title{font-size:14px;font-weight:600;color:var(--text);margin-bottom:2px}
+.module-info .m-desc{font-size:12px;color:var(--text-sub)}
+.module-stats{display:flex;gap:20px;flex-shrink:0}
+.module-stat{text-align:center}
+.module-stat .sv{font-size:16px;font-weight:700;color:var(--text)}
+.module-stat .sl{font-size:11px;color:var(--text-sub)}
+.module-health{flex-shrink:0}
+.health-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px}
+.health-dot.healthy{background:var(--success);box-shadow:0 0 4px var(--success)}
+.health-dot.degraded{background:var(--warning);box-shadow:0 0 4px var(--warning)}
+.health-text{font-size:12px;color:var(--text-sub)}
+
+.usage-chart{display:flex;align-items:flex-end;gap:8px;height:120px;padding:16px 0}
+.usage-bar{flex:1;background:var(--surface2);border-radius:4px 4px 0 0;position:relative;min-height:4px;transition:all .3s}
+.usage-bar.today{background:var(--primary)}
+.usage-bar .bar-label{position:absolute;bottom:-20px;left:50%;transform:translateX(-50%);font-size:10px;color:var(--text-sub)}
+.usage-bar .bar-val{position:absolute;top:-18px;left:50%;transform:translateX(-50%);font-size:11px;color:var(--text);font-weight:600}
+
+.intent-dist{display:flex;flex-direction:column;gap:8px}
+.intent-item{display:flex;align-items:center;gap:8px}
+.intent-item .intent-label{font-size:13px;color:var(--text);width:100px;flex-shrink:0}
+.intent-item .intent-bar{flex:1;height:24px;background:var(--surface2);border-radius:4px;overflow:hidden;display:flex;align-items:center;padding:0 8px}
+.intent-item .intent-bar .ib-fill{height:100%;border-radius:4px}
+.intent-item .intent-pct{font-size:12px;color:var(--text-sub);width:40px;text-align:right;flex-shrink:0}
+</style>
+</head>
+<body data-page="modules">
+<div class="app-shell">
+<aside class="app-nav" id="appNav"></aside>
+<div class="app-content">
+<header class="app-topbar">
+<div class="breadcrumb" id="breadcrumb"></div>
+<div class="topbar-actions"><span class="status-dot"></span><span class="status-text">系统运行中</span></div>
+</header>
+<div class="page-body">
+<div class="page-tabs">
+<div class="page-tab active" onclick="switchTab(this,'metrics')">准确率看板</div>
+<div class="page-tab" onclick="switchTab(this,'modules')">模块配置</div>
+<div class="page-tab" onclick="switchTab(this,'usage')">使用统计</div>
+</div>
+
+<div id="tabContent"></div>
+</div>
+</div>
+</div>
+
+<script src="mock.js"></script>
+<script src="api.js"></script>
+<script>
+document.getElementById('appNav').innerHTML = renderNav('modules');
+document.getElementById('breadcrumb').innerHTML = ICONS['chevron-right'] + '<span>模块管理</span>';
+
+function switchTab(btn, tab) {
+  document.querySelectorAll('.page-tab').forEach(function(t){t.classList.remove('active')});
+  btn.classList.add('active');
+  if (tab === 'metrics') renderMetrics();
+  else if (tab === 'modules') renderModules();
+  else renderUsage();
+}
+
+function renderMetrics() {
+  var m = DB.metrics;
+  var items = [
+    { key: 'intentAccuracy', name: '意图分类准确率', val: m.intentAccuracy.value, target: m.intentAccuracy.target, trend: m.intentAccuracy.trend },
+    { key: 'docRetrieval', name: '文档检索准确率', val: m.docRetrieval.value, target: m.docRetrieval.target, trend: m.docRetrieval.trend },
+    { key: 'nl2sql', name: 'Text-to-SQL 准确率', val: m.nl2sql.value, target: m.nl2sql.target, trend: m.nl2sql.trend },
+    { key: 'iotF1', name: 'IoT 异常检测 F1', val: m.iotF1.value, target: m.iotF1.target, trend: m.iotF1.trend },
+    { key: 'caseMatch', name: '案例匹配准确率', val: m.caseMatch.value, target: m.caseMatch.target, trend: m.caseMatch.trend },
+    { key: 'e2e', name: '端到端回答准确率', val: m.e2e.value, target: m.e2e.target, trend: m.e2e.trend },
+  ];
+  
+  var html = '<div class="metric-grid">';
+  items.forEach(function(item, i) {
+    var trendIcon = item.trend === 'up' ? ICONS['trending-up'] : '';
+    var trendClass = item.trend === 'up' ? 'up' : 'stable';
+    var trendLabel = item.trend === 'up' ? '上升' : '持平';
+    var barColor = item.val >= item.target ? 'var(--success)' : 'var(--warning)';
+    var barWidth = Math.min(item.val, 100);
+    
+    html += '<div class="metric-card fade-in">' +
+      '<div class="m-head"><span class="m-name">' + item.name + '</span>' +
+      '<span class="m-trend ' + trendClass + '">' + trendIcon + trendLabel + '</span></div>' +
+      '<div class="m-value">' + item.val + '%</div>' +
+      '<div class="m-target">目标 ' + item.target + '%</div>' +
+      '<div class="progress m-bar"><span style="width:' + barWidth + '%;background:' + barColor + '"></span></div>' +
+    '</div>';
+  });
+  html += '</div>';
+  
+  html += '<div class="card"><div class="card-header"><h3>意图分布统计（近 7 天）</h3></div>' +
+    '<div class="card-body"><div class="intent-dist">';
+  var intents = [
+    { label: '文档检索型', pct: 38, color: 'var(--doc)' },
+    { label: '数据库查询型', pct: 22, color: 'var(--db)' },
+    { label: '时序分析型', pct: 15, color: 'var(--iot)' },
+    { label: '案例匹配型', pct: 12, color: 'var(--case)' },
+    { label: '混合推理型', pct: 13, color: 'var(--primary)' },
+  ];
+  intents.forEach(function(it) {
+    html += '<div class="intent-item"><span class="intent-label">' + it.label + '</span>' +
+      '<div class="intent-bar"><div class="ib-fill" style="width:' + it.pct + '%;background:' + it.color + '"></div></div>' +
+      '<span class="intent-pct">' + it.pct + '%</span></div>';
+  });
+  html += '</div></div></div>';
+  
+  document.getElementById('tabContent').innerHTML = html;
+}
+
+function renderModules() {
+  var mods = DB.modules;
+  var typeIcons = { core: 'git-branch', retrieval: 'search', generation: 'zap' };
+  
+  var html = '<div class="card"><div class="card-header"><h3>检索与生成模块</h3>' +
+    '<button class="btn btn-ghost">' + ICONS['refresh-cw'] + '<span>健康检查</span></button></div>';
+  
+  mods.forEach(function(mod) {
+    var iconClass = mod.id === 'router' ? 'core' : mod.id === 'fusion' ? 'gen' : mod.id;
+    var healthDot = mod.health === 'healthy' ? 'healthy' : 'degraded';
+    var healthText = mod.health === 'healthy' ? '健康' : '降级';
+    
+    html += '<div class="module-row"><div class="module-icon ' + iconClass + '">' + ICONS[typeIcons[mod.type]] + '</div>' +
+      '<div class="module-info"><div class="m-title">' + mod.name + '</div>' +
+      '<div class="m-desc">' + mod.desc + '</div></div>';
+    
+    if (mod.sourceCount !== undefined) {
+      html += '<div class="module-stats"><div class="module-stat"><div class="sv">' + mod.sourceCount + '</div><div class="sl">数据源</div></div>';
+      if (mod.chunkCount !== undefined) html += '<div class="module-stat"><div class="sv">' + mod.chunkCount + '</div><div class="sl">分片</div></div>';
+      html += '<div class="module-stat"><div class="sv">' + mod.accuracy + '%</div><div class="sl">准确率</div></div></div>';
+    } else {
+      html += '<div class="module-stats"><div class="module-stat"><div class="sv">' + mod.accuracy + '%</div><div class="sl">准确率</div></div></div>';
+    }
+    
+    html += '<div class="module-health"><span class="health-dot ' + healthDot + '"></span><span class="health-text">' + healthText + '</span></div>' +
+      '<div class="toggle ' + (mod.enabled ? 'on' : '') + '" onclick="this.classList.toggle(\'on\')"></div></div>';
+  });
+  
+  html += '</div>';
+  
+  // Data source health
+  var sources = DB.dataSources;
+  html += '<div class="card" style="margin-top:16px"><div class="card-header"><h3>数据源健康状态</h3></div>';
+  sources.forEach(function(s) {
+    var stDot = s.status === 'connected' ? 'healthy' : 'degraded';
+    var stText = s.status === 'connected' ? '正常' : '降级';
+    var typeIcons2 = { '文档': 'file-text', '数据库': 'database', '时序': 'activity', '案例': 'wrench' };
+    html += '<div class="module-row" style="padding:12px 16px"><div class="module-icon ' + s.type.toLowerCase() + '" style="width:32px;height:32px">' + ICONS[typeIcons2[s.type]||'database'] + '</div>' +
+      '<div class="module-info"><div class="m-title" style="font-size:13px">' + s.name + '</div>' +
+      '<div class="m-desc">同步：' + s.lastSync + '</div></div>' +
+      '<div class="module-health"><span class="health-dot ' + stDot + '"></span><span class="health-text">' + stText + '</span></div></div>';
+  });
+  html += '</div>';
+  
+  document.getElementById('tabContent').innerHTML = html;
+}
+
+function renderUsage() {
+  var stats = DB.usageStats;
+  var days = ['周一','周二','周三','周四','周五','周六','今日'];
+  var maxVal = Math.max.apply(null, stats.weeklyTrend);
+  
+  var html = '<div class="stat-row" style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:24px">' +
+    '<div class="stat-card blue fade-in"><div class="stat-icon">' + ICONS['message-square'] + '</div>' +
+    '<div class="stat-value">' + stats.todayQueries + '</div><div class="stat-label">今日查询</div></div>' +
+    '<div class="stat-card green fade-in"><div class="stat-icon">' + ICONS['check-circle'] + '</div>' +
+    '<div class="stat-value">' + stats.todayResolved + '</div><div class="stat-label">已解决</div></div>' +
+    '<div class="stat-card orange fade-in"><div class="stat-icon">' + ICONS['clock'] + '</div>' +
+    '<div class="stat-value">' + stats.avgLatency + '</div><div class="stat-label">平均耗时</div></div>' +
+    '<div class="stat-card purple fade-in"><div class="stat-icon">' + ICONS['trending-up'] + '</div>' +
+    '<div class="stat-value">' + stats.satisfaction + '%</div><div class="stat-label">满意度</div></div>' +
+  '</div>';
+  
+  html += '<div class="card"><div class="card-header"><h3>近 7 天查询趋势</h3></div>' +
+    '<div class="card-body"><div class="usage-chart">';
+  stats.weeklyTrend.forEach(function(val, i) {
+    var h = (val / maxVal * 100);
+    var isToday = i === stats.weeklyTrend.length - 1;
+    html += '<div class="usage-bar' + (isToday ? ' today' : '') + '" style="height:' + h + '%">' +
+      '<span class="bar-val">' + val + '</span>' +
+      '<span class="bar-label">' + days[i] + '</span></div>';
+  });
+  html += '</div></div></div>';
+  
+  // Top equipment queries
+  html += '<div class="card" style="margin-top:16px"><div class="card-header"><h3>设备查询排行</h3></div>' +
+    '<div class="table-wrap"><table><thead><tr><th>设备</th><th>类型</th><th>查询次数</th><th>主要问题</th><th>解决率</th></tr></thead><tbody>';
+  var equipStats = [
+    { name: 'CNC-07', type: 'CNC', queries: 18, issue: '主轴过载报警', rate: 83 },
+    { name: 'CNC-03', type: 'CNC', queries: 12, issue: '换刀故障', rate: 92 },
+    { name: 'STAMP-03', type: '冲压', queries: 9, issue: '离合器压力', rate: 78 },
+    { name: 'ASSY-01', type: '装配', queries: 5, issue: '良率下降', rate: 80 },
+    { name: 'CNC-05', type: 'CNC', queries: 3, issue: '伺服报警', rate: 67 },
+  ];
+  equipStats.forEach(function(e) {
+    var rateColor = e.rate >= 80 ? 'var(--success)' : 'var(--warning)';
+    html += '<tr><td>' + e.name + '</td><td>' + e.type + '</td><td>' + e.queries + '</td><td>' + e.issue + '</td>' +
+      '<td><span style="color:' + rateColor + ';font-weight:600">' + e.rate + '%</span></td></tr>';
+  });
+  html += '</tbody></table></div></div>';
+  
+  document.getElementById('tabContent').innerHTML = html;
+}
+
+renderMetrics();
+</script>
+</body>
+</html>

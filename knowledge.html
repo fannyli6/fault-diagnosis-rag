@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>智诊 RAG — 知识库</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+.page-tabs{display:flex;gap:4px;margin-bottom:20px;border-bottom:1px solid var(--border)}
+.page-tab{padding:10px 16px;font-size:14px;color:var(--text-sub);cursor:pointer;border-bottom:2px solid transparent;transition:all .15s;font-weight:500}
+.page-tab.active{color:var(--primary);border-bottom-color:var(--primary)}
+.page-tab:hover{color:var(--text)}
+
+.stat-row{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:24px}
+/* stat-card styles in styles.css */
+
+.toolbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;gap:12px}
+.toolbar-left{display:flex;gap:8px;align-items:center;flex:1}
+.toolbar .search-input{max-width:300px}
+.filter-btn{padding:8px 12px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text-sub);font-size:13px;cursor:pointer;display:flex;align-items:center;gap:6px;font-family:inherit;transition:all .15s}
+.filter-btn:hover{background:var(--surface2);color:var(--text)}
+.filter-btn.active{border-color:var(--primary);color:var(--primary)}
+
+.doc-row{display:flex;align-items:center;gap:12px;padding:12px;border-bottom:1px solid var(--border)}
+.doc-row:last-child{border-bottom:none}
+.doc-row:hover{background:var(--surface2)}
+.doc-icon{width:36px;height:36px;border-radius:8px;background:rgba(59,130,246,.1);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.doc-icon svg{width:16px;height:16px;color:#2563eb}
+.doc-info{flex:1;min-width:0}
+.doc-info .doc-title{font-size:14px;font-weight:600;color:var(--text);margin-bottom:2px}
+.doc-info .doc-meta{font-size:12px;color:var(--text-sub);display:flex;gap:12px}
+.doc-stats{text-align:right;flex-shrink:0}
+.doc-stats .chunks{font-size:13px;font-weight:600;color:var(--text)}
+.doc-stats .chunks-label{font-size:11px;color:var(--text-sub)}
+
+.case-row{display:flex;align-items:flex-start;gap:12px;padding:14px;border-bottom:1px solid var(--border)}
+.case-row:last-child{border-bottom:none}
+.case-row:hover{background:var(--surface2)}
+.case-sim-bar{width:4px;border-radius:2px;align-self:stretch;min-height:40px;flex-shrink:0}
+.case-sim-bar.high{background:var(--success)}
+.case-sim-bar.mid{background:var(--warning)}
+.case-sim-bar.low{background:var(--text-sub)}
+.case-info{flex:1;min-width:0}
+.case-info .case-title{font-size:14px;font-weight:600;color:var(--text);margin-bottom:2px}
+.case-info .case-desc{font-size:13px;color:var(--text-sub);line-height:1.5}
+.case-info .case-meta{font-size:12px;color:var(--text-sub);display:flex;gap:10px;margin-top:4px;align-items:center}
+.case-info .case-meta svg{width:12px;height:12px}
+
+.ds-row{display:flex;align-items:center;gap:12px;padding:12px;border-bottom:1px solid var(--border)}
+.ds-row:last-child{border-bottom:none}
+.ds-icon{width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.ds-icon.doc{background:rgba(59,130,246,.1)}.ds-icon.doc svg{color:#2563eb}
+.ds-icon.db{background:rgba(234,88,12,.1)}.ds-icon.db svg{color:#c2410c}
+.ds-icon.iot{background:rgba(13,148,136,.1)}.ds-icon.iot svg{color:#0d9488}
+.ds-icon.case{background:rgba(124,58,237,.1)}.ds-icon.case svg{color:#7c3aed}
+.ds-info{flex:1}
+.ds-info .ds-name{font-size:14px;font-weight:600;color:var(--text)}
+.ds-info .ds-meta{font-size:12px;color:var(--text-sub)}
+.ds-status{flex-shrink:0;text-align:right}
+.ds-status .ds-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+.ds-status .ds-dot.ok{background:var(--success);box-shadow:0 0 4px var(--success)}
+.ds-status .ds-dot.warn{background:var(--warning);box-shadow:0 0 4px var(--warning)}
+.ds-status .ds-text{font-size:12px;color:var(--text-sub)}
+</style>
+</head>
+<body data-page="knowledge">
+<div class="app-shell">
+<aside class="app-nav" id="appNav"></aside>
+<div class="app-content">
+<header class="app-topbar">
+<div class="breadcrumb" id="breadcrumb"></div>
+<div class="topbar-actions"><span class="status-dot"></span><span class="status-text">系统运行中</span></div>
+</header>
+<div class="page-body">
+<div class="page-tabs">
+<div class="page-tab active" onclick="switchTab(this,'docs')">文档库</div>
+<div class="page-tab" onclick="switchTab(this,'cases')">案例库</div>
+<div class="page-tab" onclick="switchTab(this,'sources')">数据源</div>
+</div>
+
+<div id="tabContent"></div>
+</div>
+</div>
+</div>
+
+<script src="mock.js"></script>
+<script src="api.js"></script>
+<script>
+document.getElementById('appNav').innerHTML = renderNav('knowledge');
+document.getElementById('breadcrumb').innerHTML = ICONS['chevron-right'] + '<span>知识库</span>';
+
+function switchTab(btn, tab) {
+  document.querySelectorAll('.page-tab').forEach(function(t){t.classList.remove('active')});
+  btn.classList.add('active');
+  if (tab === 'docs') renderDocs();
+  else if (tab === 'cases') renderCases();
+  else renderSources();
+}
+
+function renderDocs() {
+  var docs = DB.documents;
+  var indexed = docs.filter(function(d){return d.status==='indexed'}).length;
+  var totalChunks = docs.reduce(function(s,d){return s+d.chunks},0);
+  
+  var html = '<div class="stat-row">' +
+    '<div class="stat-card blue fade-in"><div class="stat-icon">' + ICONS['file-text'] + '</div>' +
+    '<div class="stat-value">' + docs.length + '</div><div class="stat-label">文档总数</div></div>' +
+    '<div class="stat-card green fade-in"><div class="stat-icon">' + ICONS['check-circle'] + '</div>' +
+    '<div class="stat-value">' + indexed + '</div><div class="stat-label">已索引</div></div>' +
+    '<div class="stat-card orange fade-in"><div class="stat-icon">' + ICONS['loader'] + '</div>' +
+    '<div class="stat-value">' + (docs.length - indexed) + '</div><div class="stat-label">待处理</div></div>' +
+    '<div class="stat-card purple fade-in"><div class="stat-icon">' + ICONS['git-branch'] + '</div>' +
+    '<div class="stat-value">' + totalChunks + '</div><div class="stat-label">知识分片</div></div>' +
+  '</div>';
+  
+  html += '<div class="toolbar"><div class="toolbar-left">' +
+    '<input type="text" class="input search-input" placeholder="搜索文档...">' +
+    '<button class="filter-btn active">' + ICONS['filter'] + '<span>全部</span></button>' +
+    '<button class="filter-btn"><span>手册/规程</span></button>' +
+    '<button class="filter-btn"><span>SOP</span></button>' +
+    '</div><button class="btn btn-primary">' + ICONS['plus'] + '<span>导入文档</span></button></div>';
+  
+  html += '<div class="card"><div class="table-wrap"><table><thead><tr>' +
+    '<th>文档名称</th><th>类型</th><th>页数</th><th>分片数</th><th>状态</th><th>更新时间</th><th style="width:100px">操作</th>' +
+    '</tr></thead><tbody>';
+  docs.forEach(function(d) {
+    var stBadge = d.status === 'indexed' ? '<span class="badge green">已索引</span>' : '<span class="badge orange">待处理</span>';
+    var actionBtn = d.status === 'indexed' 
+      ? '<span style="color:var(--primary);cursor:pointer;font-size:13px;font-weight:600" onclick="window.location.href=\'doc-detail.html?id=' + d.id + '\'">查看切分 ›</span>'
+      : '<span style="color:var(--text-sub);font-size:13px">—</span>';
+    html += '<tr style="cursor:pointer" onclick="window.location.href=\'doc-detail.html?id=' + d.id + '\'"><td><div style="display:flex;align-items:center;gap:8px"><div class="doc-icon" style="width:28px;height:28px">' + ICONS['file-text'] + '</div>' + d.title + '</div></td>' +
+      '<td><span class="badge blue">' + d.type + '</span></td>' +
+      '<td>' + d.pages + '</td><td>' + d.chunks + '</td><td>' + stBadge + '</td><td>' + d.updatedAt + '</td>' +
+      '<td onclick="event.stopPropagation()">' + actionBtn + '</td></tr>';
+  });
+  html += '</tbody></table></div></div>';
+  
+  document.getElementById('tabContent').innerHTML = html;
+}
+
+var caseFilter = 'all';
+
+function renderCases() {
+  var cases = DB.cases;
+  var verified = cases.filter(function(c){return c.verified}).length;
+  var unverified = cases.length - verified;
+  
+  var html = '<div class="stat-row">' +
+    '<div class="stat-card purple fade-in"><div class="stat-icon">' + ICONS['wrench'] + '</div>' +
+    '<div class="stat-value">' + cases.length + '</div><div class="stat-label">案例总数</div></div>' +
+    '<div class="stat-card green fade-in"><div class="stat-icon">' + ICONS['check-circle'] + '</div>' +
+    '<div class="stat-value">' + verified + '</div><div class="stat-label">已验证</div></div>' +
+    '<div class="stat-card orange fade-in"><div class="stat-icon">' + ICONS['alert-triangle'] + '</div>' +
+    '<div class="stat-value">' + unverified + '</div><div class="stat-label">未闭环</div></div>' +
+    '<div class="stat-card blue fade-in"><div class="stat-icon">' + ICONS['clock'] + '</div>' +
+    '<div class="stat-value">3.4h</div><div class="stat-label">平均处理时长</div></div>' +
+  '</div>';
+  
+  var filtered = cases;
+  if (caseFilter === 'verified') filtered = cases.filter(function(c){return c.verified});
+  else if (caseFilter === 'unverified') filtered = cases.filter(function(c){return !c.verified});
+  
+  html += '<div class="toolbar"><div class="toolbar-left">' +
+    '<input type="text" class="input search-input" placeholder="搜索案例..." oninput="filterCases(this.value)">' +
+    '<button class="filter-btn ' + (caseFilter==='all'?'active':'') + '" onclick="setCaseFilter(\'all\')">' + ICONS['filter'] + '<span>全部</span><span style="margin-left:4px;font-size:11px;color:var(--text-sub)">' + cases.length + '</span></button>' +
+    '<button class="filter-btn ' + (caseFilter==='verified'?'active':'') + '" onclick="setCaseFilter(\'verified\')">' + ICONS['check-circle'] + '<span>已验证</span><span style="margin-left:4px;font-size:11px;color:#059669">' + verified + '</span></button>' +
+    '<button class="filter-btn ' + (caseFilter==='unverified'?'active':'') + '" onclick="setCaseFilter(\'unverified\')">' + ICONS['alert-triangle'] + '<span>未闭环</span><span style="margin-left:4px;font-size:11px;color:#c2410c">' + unverified + '</span></button>' +
+    '</div><button class="btn btn-ghost">' + ICONS['refresh-cw'] + '<span>同步工单</span></button></div>';
+  
+  html += '<div class="card"><div class="card-header"><h3>历史维修案例</h3><span style="font-size:13px;color:var(--text-sub)">显示 ' + filtered.length + ' 条</span></div>';
+  filtered.forEach(function(c) {
+    var simClass = c.similarity >= 85 ? 'high' : c.similarity >= 70 ? 'mid' : 'low';
+    var vBadge = c.verified ? '<span class="badge badge-green">' + ICONS['check-circle'] + '已验证</span>' : '<span class="badge badge-orange">' + ICONS['alert-triangle'] + '未闭环</span>';
+    var rowBorder = c.verified ? 'rgba(16,185,129,.15)' : 'rgba(234,88,12,.15)';
+    var rowBg = c.verified ? '' : 'background:rgba(234,88,12,.015)';
+    html += '<div class="case-row" style="cursor:pointer;border-left:3px solid ' + rowBorder + ';' + rowBg + '" onclick="window.location.href=\'case-detail.html?id=' + c.id + '\'"><div class="case-sim-bar ' + simClass + '"></div>' +
+      '<div class="case-info"><div class="case-title">#' + c.id + ' · ' + c.equipment + ' — ' + c.faultDesc + ' <span style="color:var(--text-sub);font-size:12px;font-weight:400">查看详情 ›</span></div>' +
+      '<div class="case-desc">' + c.solution + '</div>' +
+      '<div class="case-meta">' + ICONS['clock'] + '<span>' + c.date + ' · 耗时 ' + c.duration + '</span>' +
+      '<span>相似度 ' + c.similarity + '%</span>' + vBadge + '</div></div></div>';
+  });
+  if (filtered.length === 0) {
+    html += '<div style="text-align:center;padding:40px;color:var(--text-sub)">' + ICONS['search'] + '<div style="margin-top:8px;font-size:14px">没有符合条件的案例</div></div>';
+  }
+  html += '</div>';
+  
+  document.getElementById('tabContent').innerHTML = html;
+}
+
+function setCaseFilter(f) {
+  caseFilter = f;
+  renderCases();
+}
+
+function filterCases(keyword) {
+  var cases = DB.cases;
+  var filtered;
+  if (caseFilter === 'verified') filtered = cases.filter(function(c){return c.verified});
+  else if (caseFilter === 'unverified') filtered = cases.filter(function(c){return !c.verified});
+  else filtered = cases;
+  
+  if (keyword) {
+    var kw = keyword.toLowerCase();
+    filtered = filtered.filter(function(c) {
+      return c.id.toLowerCase().indexOf(kw) >= 0 ||
+             c.equipment.toLowerCase().indexOf(kw) >= 0 ||
+             c.faultDesc.toLowerCase().indexOf(kw) >= 0 ||
+             c.solution.toLowerCase().indexOf(kw) >= 0;
+    });
+  }
+  
+  var list = document.querySelector('.card .case-row');
+  var card = list ? list.parentElement : null;
+  if (!card) return;
+  
+  var html = '';
+  filtered.forEach(function(c) {
+    var simClass = c.similarity >= 85 ? 'high' : c.similarity >= 70 ? 'mid' : 'low';
+    var vBadge = c.verified ? '<span class="badge badge-green">' + ICONS['check-circle'] + '已验证</span>' : '<span class="badge badge-orange">' + ICONS['alert-triangle'] + '未闭环</span>';
+    var rowBorder = c.verified ? 'rgba(16,185,129,.15)' : 'rgba(234,88,12,.15)';
+    var rowBg = c.verified ? '' : 'background:rgba(234,88,12,.015)';
+    html += '<div class="case-row" style="cursor:pointer;border-left:3px solid ' + rowBorder + ';' + rowBg + '" onclick="window.location.href=\'case-detail.html?id=' + c.id + '\'"><div class="case-sim-bar ' + simClass + '"></div>' +
+      '<div class="case-info"><div class="case-title">#' + c.id + ' · ' + c.equipment + ' — ' + c.faultDesc + ' <span style="color:var(--text-sub);font-size:12px;font-weight:400">查看详情 ›</span></div>' +
+      '<div class="case-desc">' + c.solution + '</div>' +
+      '<div class="case-meta">' + ICONS['clock'] + '<span>' + c.date + ' · 耗时 ' + c.duration + '</span>' +
+      '<span>相似度 ' + c.similarity + '%</span>' + vBadge + '</div></div></div>';
+  });
+  if (filtered.length === 0) {
+    html = '<div style="text-align:center;padding:40px;color:var(--text-sub)">' + ICONS['search'] + '<div style="margin-top:8px;font-size:14px">没有符合条件的案例</div></div>';
+  }
+  
+  var countEl = card.querySelector('.card-header span');
+  if (countEl) countEl.textContent = '显示 ' + filtered.length + ' 条';
+  
+  var rows = card.querySelectorAll('.case-row, div[style*="text-align:center"]');
+  rows.forEach(function(r){r.remove()});
+  card.insertAdjacentHTML('beforeend', html);
+}
+
+function renderSources() {
+  var sources = DB.dataSources;
+  
+  var html = '<div class="stat-row">' +
+    '<div class="stat-card blue fade-in"><div class="stat-icon">' + ICONS['database'] + '</div>' +
+    '<div class="stat-value">' + sources.length + '</div><div class="stat-label">数据源总数</div></div>' +
+    '<div class="stat-card green fade-in"><div class="stat-icon">' + ICONS['check-circle'] + '</div>' +
+    '<div class="stat-value">' + sources.filter(function(s){return s.status==='connected'}).length + '</div><div class="stat-label">已连接</div></div>' +
+    '<div class="stat-card orange fade-in"><div class="stat-icon">' + ICONS['alert-triangle'] + '</div>' +
+    '<div class="stat-value">' + sources.filter(function(s){return s.status==='degraded'}).length + '</div><div class="stat-label">降级中</div></div>' +
+    '<div class="stat-card purple fade-in"><div class="stat-icon">' + ICONS['activity'] + '</div>' +
+    '<div class="stat-value">实时</div><div class="stat-label">同步模式</div></div>' +
+  '</div>';
+  
+  html += '<div class="card"><div class="card-header"><h3>数据源连接状态</h3><button class="btn btn-ghost">' + ICONS['refresh-cw'] + '<span>刷新</span></button></div>';
+  var typeIcons = { '文档': 'file-text', '数据库': 'database', '时序': 'activity', '案例': 'wrench' };
+  sources.forEach(function(s) {
+    var stDot = s.status === 'connected' ? 'ok' : 'warn';
+    var stText = s.status === 'connected' ? '正常' : '降级';
+    html += '<div class="ds-row"><div class="ds-icon ' + s.type.toLowerCase() + '">' + ICONS[typeIcons[s.type]||'database'] + '</div>' +
+      '<div class="ds-info"><div class="ds-name">' + s.name + '</div>' +
+      '<div class="ds-meta">类型：' + s.type + ' · 同步：' + s.lastSync + '</div></div>' +
+      '<div class="ds-status"><span class="ds-dot ' + stDot + '"></span><span class="ds-text">' + stText + '</span></div></div>';
+  });
+  html += '</div>';
+  
+  document.getElementById('tabContent').innerHTML = html;
+}
+
+// initial render
+renderDocs();
+</script>
+</body>
+</html>

@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>智诊 RAG — 文档切分详情</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+.doc-header{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:24px 28px;margin-bottom:16px}
+.doc-header .dh-top{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.doc-header .dh-icon{width:48px;height:48px;border-radius:12px;background:rgba(59,130,246,.1);display:flex;align-items:center;justify-content:center;color:var(--primary);flex-shrink:0}
+.doc-header .dh-icon svg{width:24px;height:24px}
+.doc-header .dh-title{font-size:20px;font-weight:700;margin-bottom:4px}
+.doc-header .dh-sub{font-size:14px;color:var(--text-sub)}
+.doc-header .dh-tags{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+
+.chunk-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+
+.chunk-config{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:20px 24px;margin-bottom:16px}
+.chunk-config .cc-title{font-size:15px;font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.chunk-config .cc-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.chunk-config .cc-item .cc-label{font-size:12px;color:var(--text-sub);margin-bottom:4px}
+.chunk-config .cc-item .cc-value{font-size:14px;font-weight:600;color:var(--text)}
+
+.chunk-list{display:flex;flex-direction:column;gap:8px}
+.chunk-item{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);overflow:hidden;transition:border-color .15s}
+.chunk-item:hover{border-color:var(--primary)}
+.chunk-item .ci-header{display:flex;align-items:center;gap:10px;padding:10px 14px;cursor:pointer;user-select:none}
+.chunk-item .ci-header:hover{background:var(--surface2)}
+.chunk-item .ci-num{font-size:12px;font-weight:700;font-family:var(--font-mono);color:var(--primary);background:rgba(59,130,246,.08);padding:2px 8px;border-radius:4px;flex-shrink:0}
+.chunk-item .ci-preview{flex:1;font-size:13px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chunk-item .ci-meta{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.chunk-item .ci-meta .ci-tokens{font-size:12px;color:var(--text-sub)}
+.chunk-item .ci-meta .ci-chevron{color:var(--text-sub);transition:transform .15s}
+.chunk-item .ci-meta .ci-chevron svg{width:14px;height:14px}
+.chunk-item.open .ci-meta .ci-chevron{transform:rotate(180deg)}
+.chunk-item .ci-body{display:none;padding:12px 14px;border-top:1px solid var(--border);background:var(--bg)}
+.chunk-item.open .ci-body{display:block}
+.chunk-item .ci-body .ci-content{font-size:13px;line-height:1.7;color:var(--text);white-space:pre-wrap}
+.chunk-item .ci-body .ci-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px dashed var(--border)}
+.chunk-item .ci-body .ci-tag{font-size:11px;padding:2px 8px;border-radius:4px;font-weight:600}
+
+.chunk-strategy{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.chunk-strategy .cs-item{padding:4px 10px;border-radius:4px;font-size:12px;font-weight:500;border:1px solid var(--border);color:var(--text-sub)}
+.chunk-strategy .cs-item.active{background:var(--primary);color:#fff;border-color:var(--primary)}
+</style>
+</head>
+<body data-page="knowledge">
+<div class="app-shell">
+<aside class="app-nav" id="appNav"></aside>
+<div class="app-content">
+<header class="app-topbar">
+<div class="breadcrumb" id="breadcrumb"></div>
+<div class="topbar-actions"><span class="status-dot"></span><span class="status-text">系统运行中</span></div>
+</header>
+<div class="page-body">
+<div id="docDetail"></div>
+</div>
+</div>
+</div>
+
+<script src="mock.js"></script>
+<script>
+document.getElementById('appNav').innerHTML = renderNav('knowledge');
+var bid = ICONS['chevron-right'];
+document.getElementById('breadcrumb').innerHTML = bid + '<a href="knowledge.html" style="color:var(--text-sub);text-decoration:none">知识库</a>' + bid + '<span>文档切分详情</span>';
+
+function getDocId() {
+  var params = new URLSearchParams(window.location.search);
+  return params.get('id') || 'D001';
+}
+
+var docId = getDocId();
+var doc = DB.documents.find(function(x) { return x.id === docId; }) || DB.documents[0];
+
+var chunkConfigs = {
+  'D001': {
+    strategy: '结构感知切分',
+    chunkSize: 512,
+    overlap: 50,
+    splitter: 'Markdown-Header',
+    embedding: 'bge-m3',
+    totalTokens: 175840,
+  },
+  'D002': {
+    strategy: '递归字符切分',
+    chunkSize: 256,
+    overlap: 30,
+    splitter: 'Recursive-Char',
+    embedding: 'bge-m3',
+    totalTokens: 9842,
+  },
+  'D003': {
+    strategy: '表格结构切分',
+    chunkSize: 200,
+    overlap: 0,
+    splitter: 'Table-Aware',
+    embedding: 'bge-m3',
+    totalTokens: 3200,
+  },
+  'D004': {
+    strategy: '结构感知切分',
+    chunkSize: 512,
+    overlap: 50,
+    splitter: 'Markdown-Header',
+    embedding: 'bge-m3',
+    totalTokens: 120560,
+  },
+  'D005': {
+    strategy: '递归字符切分',
+    chunkSize: 256,
+    overlap: 30,
+    splitter: 'Recursive-Char',
+    embedding: 'bge-m3',
+    totalTokens: 5640,
+  },
+  'D006': {
+    strategy: '结构感知切分',
+    chunkSize: 512,
+    overlap: 50,
+    splitter: 'Markdown-Header',
+    embedding: 'bge-m3',
+    totalTokens: 24380,
+  },
+  'D007': {
+    strategy: '—',
+    chunkSize: 0,
+    overlap: 0,
+    splitter: '—',
+    embedding: '—',
+    totalTokens: 0,
+  },
+  'D008': {
+    strategy: '结构感知切分',
+    chunkSize: 512,
+    overlap: 50,
+    splitter: 'Markdown-Header',
+    embedding: 'bge-m3',
+    totalTokens: 31200,
+  },
+};
+
+var chunkData = {
+  'D001': [
+    { id: 'C001', section: '第1章 安全须知', preview: '在操作 CNC-07 数控车床前，必须阅读并理解本手册中的所有安全标识和警告说明。操作人员须经过专业培训并持有操作证...', tokens: 480, tags: ['安全', '操作规范'] },
+    { id: 'C002', section: '第2章 设备概述', preview: 'CNC-07 是一台高性能数控车床，主轴功率 15kW，最大加工直径 320mm，最大加工长度 750mm。配备 FANUC 0i-TF 控制系统...', tokens: 512, tags: ['设备参数', '概述'] },
+    { id: 'C003', section: '第3章 安装与调试', preview: '设备安装地面承重不低于 800kg/m²，水平度偏差 ≤0.02mm/m。电源: 三相 380V ±10%，接地电阻 <4Ω。气源压力 0.5-0.8MPa...', tokens: 498, tags: ['安装', '调试'] },
+    { id: 'C004', section: '第4章 冷却系统维护', preview: '冷却系统由切削液箱、泵、过滤器、管路和喷嘴组成。日常维护：每班检查液位，每周检查过滤器，每3个月更换滤芯...', tokens: 510, tags: ['冷却系统', '维护', '预防性'] },
+    { id: 'C005', section: '第4章 冷却系统维护', preview: '切削液滤芯型号: FL-40-20。更换标准：流量低于 3.0L/min 或使用超过 3 个月。更换后需运行 10 分钟确认无泄漏...', tokens: 468, tags: ['冷却系统', '备件', '滤芯'] },
+    { id: 'C006', section: '第5章 主轴维护', preview: '主轴轴承润滑脂型号: LGHP2。润滑周期: 2000 小时。主轴温度报警阈值: 80°C。主轴振动 RMS 报警阈值: 4.0mm/s...', tokens: 502, tags: ['主轴', '维护', '阈值'] },
+    { id: 'C007', section: '第6章 伺服驱动器', preview: '伺服驱动器型号: FANUC αi-B 系列。报警代码 SP9050 表示主轴伺服过载，常见原因：冷却不足、机械卡阻、参数异常...', tokens: 515, tags: ['伺服', '报警', 'SP9050'] },
+    { id: 'C008', section: '第7章 液压系统', preview: '液压系统工作压力 12MPa，油泵型号 A10VSO18。压力低于 11MPa 时需排查密封件和溢流阀状态...', tokens: 496, tags: ['液压', '压力'] },
+    { id: 'C009', section: '第8章 电气系统', preview: '电气柜温度应保持在 5-40°C 之间。驱动器散热风扇每 3 个月检查一次。接触器触点每 6 个月检查烧蚀情况...', tokens: 488, tags: ['电气', '维护'] },
+    { id: 'C010', section: '第9章 故障诊断', preview: '常见报警代码及处理：SP9050 主轴过载→检查冷却系统和负载；Z-AXIS ERR Z轴异常→重新标定；E-030 驱动器过热→检查风扇...', tokens: 506, tags: ['故障', '诊断', '报警代码'] },
+  ],
+  'D002': [
+    { id: 'C001', section: '1. 适用范围', preview: '本流程适用于 CNC-07 及同系列数控车床的主轴伺服过载报警（SP9050）处理...', tokens: 248, tags: ['SOP', '适用范围'] },
+    { id: 'C002', section: '2. 报警确认', preview: '步骤1：操作员发现 SP9050 报警后，立即停止加工，记录报警时间和当前加工程序号...', tokens: 256, tags: ['SOP', '报警'] },
+    { id: 'C003', section: '3. 初步排查', preview: '步骤2：检查切削液流量是否正常（标准 4.5L/min）。步骤3：检查主轴温度是否超过 80°C...', tokens: 252, tags: ['SOP', '排查'] },
+    { id: 'C004', section: '4. 深度排查', preview: '步骤4：若初步排查无异常，检查伺服驱动器参数是否漂移。步骤5：测量主轴电机绝缘电阻...', tokens: 244, tags: ['SOP', '排查', '伺服'] },
+    { id: 'C005', section: '5. 处理方案', preview: '根据排查结果执行对应处理方案：A-冷却系统问题→更换滤芯/检查泵；B-参数异常→重新标定；C-电机故障→更换...', tokens: 260, tags: ['SOP', '处理方案'] },
+    { id: 'C006', section: '6. 恢复与验证', preview: '处理完成后，清除报警代码，空载运行 10 分钟，主轴温度稳定后再恢复加工。连续监控 30 分钟无异常后交付生产...', tokens: 258, tags: ['SOP', '验证'] },
+  ],
+  'D003': [
+    { id: 'C001', section: 'BOM-001', preview: '主轴轴承: 型号 7014C P4, 数量 2, 供应商: NSK, 库存: 4套, 更换周期: 8000h...', tokens: 198, tags: ['BOM', '备件'] },
+    { id: 'C002', section: 'BOM-002', preview: '切削液滤芯: 型号 FL-40-20, 数量 1, 供应商: 海陵过滤, 库存: 12个, 更换周期: 3个月...', tokens: 186, tags: ['BOM', '冷却'] },
+    { id: 'C003', section: 'BOM-003', preview: '伺服驱动器散热风扇: 型号 FAN-8025, 数量 1, 供应商: 台达, 库存: 3个, 更换周期: 12个月...', tokens: 192, tags: ['BOM', '电气'] },
+    { id: 'C004', section: 'BOM-004', preview: '液压密封件套装: 型号 SL-KIT-15, 数量 1, 供应商: 派克汉尼汾, 库存: 5套, 更换周期: 12个月...', tokens: 204, tags: ['BOM', '液压'] },
+    { id: 'C005', section: 'BOM-005', preview: '切削液泵电机: 型号 MP-55-4, 数量 1, 供应商: 南阳防爆, 库存: 1台, 更换周期: 损坏更换...', tokens: 190, tags: ['BOM', '冷却'] },
+  ],
+  'D004': [
+    { id: 'C001', section: '第1章 安全须知', preview: '冲压机操作前必须检查急停按钮、安全光幕、双手按钮等功能是否正常。操作人员须穿戴劳保用品...', tokens: 508, tags: ['安全', '冲压'] },
+    { id: 'C002', section: '第2章 设备概述', preview: 'STAMP 系列冲压机，额定压力 160T，滑块行程 250mm，配备 Festo 液压系统。离合器为湿式摩擦离合器...', tokens: 512, tags: ['设备参数'] },
+    { id: 'C003', section: '第3章 液压系统', preview: '液压系统工作压力 12MPa。日常检查：油位、油温（<60°C）、压力表读数。每周检查管路接头泄漏情况...', tokens: 498, tags: ['液压', '维护'] },
+    { id: 'C004', section: '第3章 液压系统', preview: '密封件更换标准：使用超过 12 个月或压力下降超过 15%。密封件套装型号 SL-KIT-15，包含活塞密封圈、导向环、O型圈...', tokens: 506, tags: ['液压', '密封件'] },
+    { id: 'C005', section: '第4章 离合器维护', preview: '离合器液压缸拆卸步骤：1.释放系统压力 2.拆卸液压管路 3.拆卸端盖螺栓 4.取出活塞组件 5.更换密封件 6.按反序安装...', tokens: 500, tags: ['离合器', '维护', '拆卸'] },
+    { id: 'C006', section: '第5章 润滑系统', preview: '导轨润滑: 每班 2 次自动润滑。润滑油型号: ISO VG68。滑块导轨间隙: 0.02-0.04mm，超差需调整楔铁...', tokens: 494, tags: ['润滑', '导轨'] },
+    { id: 'C007', section: '第6章 电气系统', preview: '主电机: 22kW 4极。控制柜散热风扇每 3 个月检查。接触器型号: CJX2-2510，每 6 个月检查触点烧蚀...', tokens: 488, tags: ['电气', '维护'] },
+    { id: 'C008', section: '第7章 故障处理', preview: '常见故障：1.离合器压力低→检查密封件 2.冲压件成型不良→检查压力和模具 3.异响→检查导轨和轴承...', tokens: 510, tags: ['故障', '诊断'] },
+  ],
+  'D005': [
+    { id: 'C001', section: '1. 准备工作', preview: '刀具更换前准备：确认设备已停机，主轴已冷却。准备工具：扭矩扳手、对刀仪、清洁布...', tokens: 252, tags: ['SOP', '刀具', '准备'] },
+    { id: 'C002', section: '2. 拆卸旧刀片', preview: '步骤1：松开刀片锁紧螺栓（M8），逆时针旋转 2 圈。步骤2：取下旧刀片，检查磨损状态并记录...', tokens: 248, tags: ['SOP', '刀具', '拆卸'] },
+    { id: 'C003', section: '3. 安装新刀片', preview: '步骤3：清洁刀座接触面。步骤4：放入新刀片（型号: CNMG-120408），确认定位面贴合...', tokens: 256, tags: ['SOP', '刀具', '安装'] },
+    { id: 'C004', section: '4. 扭矩标定', preview: '步骤5：使用扭矩扳手紧固锁紧螺栓，扭矩标准: 12N·m ±0.5。步骤6：使用对刀仪校正刀尖位置...', tokens: 254, tags: ['SOP', '标定', '扭矩'] },
+    { id: 'C005', section: '5. 验证', preview: '步骤7：空载试运行，检查刀片固定是否牢固。步骤8：试加工 3 件，尺寸精度合格后恢复生产...', tokens: 250, tags: ['SOP', '验证'] },
+  ],
+  'D006': [
+    { id: 'C001', section: '第1章 工艺概述', preview: 'A 线装配工艺涵盖：上料→粗加工→精加工→清洗→装配→检测→包装。节拍: 45秒/件...', tokens: 510, tags: ['装配', '工艺'] },
+    { id: 'C002', section: '第2章 上料工序', preview: '上料工序：人工上料至定位夹具，传感器确认到位后启动加工。毛坯尺寸公差 ±0.1mm...', tokens: 498, tags: ['上料', '工序'] },
+    { id: 'C003', section: '第3章 精加工', preview: '精加工参数：主轴转速 3000rpm，进给 800mm/min，切削深度 0.5mm。刀具寿命管理: 250h 更换...', tokens: 512, tags: ['加工', '参数'] },
+    { id: 'C004', section: '第4章 质量检测', preview: '检测项目：外径 φ20±0.01，内径 φ15±0.02，长度 50±0.05。检测频次: 首件+每 20 件抽检...', tokens: 506, tags: ['质量', '检测'] },
+    { id: 'C005', section: '第5章 异常处理', preview: '尺寸超差处理流程：1.暂停产线 2.定位异常设备 3.排查刀具/参数/夹具 4.调整后首件验证 5.恢复生产...', tokens: 500, tags: ['异常', '处理'] },
+  ],
+  'D007': [],
+  'D008': [
+    { id: 'C001', section: 'SOP-01 数控车床点检', preview: '每日点检项：1.主轴温度<80°C 2.切削液液位正常 3.气压 0.5-0.8MPa 4.急停按钮功能正常 5.导轨润滑正常...', tokens: 510, tags: ['点检', '每日'] },
+    { id: 'C002', section: 'SOP-01 数控车床点检', preview: '每周点检项：1.主轴振动 RMS<4.0mm/s 2.电气柜温度<40°C 3.切削液浓度 8-10% 4.液压压力 12±0.5MPa...', tokens: 498, tags: ['点检', '每周'] },
+    { id: 'C003', section: 'SOP-02 冲压机点检', preview: '每日点检项：1.液压压力 12±0.5MPa 2.油温<60°C 3.急停正常 4.安全光幕正常 5.离合器动作声音正常...', tokens: 505, tags: ['点检', '冲压'] },
+    { id: 'C004', section: 'SOP-02 冲压机点检', preview: '每月点检项：1.密封件外观检查 2.导轨间隙测量 3.接触器触点检查 4.液压油品质检测...', tokens: 492, tags: ['点检', '每月'] },
+    { id: 'C005', section: 'SOP-03 通用电气点检', preview: '通用电气点检：1.电机绝缘电阻>0.5MΩ 2.接地电阻<4Ω 3.接线端子紧固 4.散热风扇转动正常...', tokens: 508, tags: ['点检', '电气'] },
+  ],
+};
+
+var config = chunkConfigs[doc.id] || chunkConfigs['D001'];
+var chunks = chunkData[doc.id] || [];
+var displayChunks = chunks.length > 0 ? chunks : [];
+
+var html = '';
+
+// Header
+html += '<div class="doc-header fade-in">';
+html += '<div class="dh-top"><div class="dh-icon">' + ICONS['file-text'] + '</div>';
+html += '<div><div class="dh-title">' + doc.title + '</div>';
+html += '<div class="dh-sub">' + doc.type + ' · ' + doc.pages + ' 页 · ' + (doc.chunks || 0) + ' 分片 · 更新于 ' + doc.updatedAt + '</div></div></div>';
+html += '<div class="dh-tags">';
+html += '<span class="badge ' + (doc.status === 'indexed' ? 'green' : 'orange') + '">' + (doc.status === 'indexed' ? '已索引' : '待处理') + '</span>';
+html += '<span class="badge blue">' + config.strategy + '</span>';
+html += '<span class="badge" style="background:rgba(124,58,237,.1);color:#7c3aed">' + config.embedding + '</span>';
+html += '</div>';
+html += '</div>';
+
+// Stats
+html += '<div class="chunk-stats">';
+html += '<div class="stat-card blue fade-in"><div class="stat-icon">' + ICONS['git-branch'] + '</div><div class="stat-value">' + (doc.chunks || 0) + '</div><div class="stat-label">分片总数</div></div>';
+html += '<div class="stat-card green fade-in"><div class="stat-icon">' + ICONS['trending-up'] + '</div><div class="stat-value">' + config.totalTokens + '</div><div class="stat-label">总 Token 数</div></div>';
+html += '<div class="stat-card orange fade-in"><div class="stat-icon">' + ICONS['scissors'] + '</div><div class="stat-value">' + config.chunkSize + '</div><div class="stat-label">分片大小(token)</div></div>';
+html += '<div class="stat-card purple fade-in"><div class="stat-icon">' + ICONS['repeat'] + '</div><div class="stat-value">' + config.overlap + '</div><div class="stat-label">重叠(token)</div></div>';
+html += '</div>';
+
+// Config
+html += '<div class="chunk-config fade-in">';
+html += '<div class="cc-title">' + ICONS['settings'] + '切分配置</div>';
+html += '<div class="cc-grid">';
+html += '<div class="cc-item"><div class="cc-label">切分策略</div><div class="cc-value">' + config.strategy + '</div></div>';
+html += '<div class="cc-item"><div class="cc-label">分片器</div><div class="cc-value">' + config.splitter + '</div></div>';
+html += '<div class="cc-item"><div class="cc-label">分片大小</div><div class="cc-value">' + config.chunkSize + ' tokens</div></div>';
+html += '<div class="cc-item"><div class="cc-label">重叠区域</div><div class="cc-value">' + config.overlap + ' tokens</div></div>';
+html += '</div>';
+html += '</div>';
+
+// Chunk list
+html += '<div class="card fade-in" style="margin-bottom:16px">';
+html += '<div class="card-header"><h3>分片详情</h3>';
+html += '<span style="font-size:13px;color:var(--text-sub)">共 ' + displayChunks.length + ' 个分片（显示前 ' + displayChunks.length + ' 个）</span></div>';
+html += '<div class="card-body" style="padding:12px">';
+
+if (displayChunks.length === 0) {
+  html += '<div style="text-align:center;padding:40px;color:var(--text-sub)">' + ICONS['file-text'] + '<div style="margin-top:8px;font-size:14px">文档尚未切分，请先建立索引</div></div>';
+} else {
+  html += '<div class="chunk-list">';
+  displayChunks.forEach(function(c, i) {
+    var num = String(i + 1).padStart(3, '0');
+    html += '<div class="chunk-item" id="chunk-' + c.id + '">';
+    html += '<div class="ci-header" onclick="toggleChunk(\'' + c.id + '\')">';
+    html += '<span class="ci-num">#' + num + '</span>';
+    html += '<div class="ci-preview">[' + c.section + '] ' + c.preview + '</div>';
+    html += '<div class="ci-meta"><span class="ci-tokens">' + c.tokens + ' tok</span>';
+    html += '<span class="ci-chevron">' + ICONS['chevron-down'] + '</span></div>';
+    html += '</div>';
+    html += '<div class="ci-body">';
+    html += '<div class="ci-content">' + c.preview + '</div>';
+    html += '<div class="ci-content" style="margin-top:8px;padding:8px;background:var(--surface);border-radius:var(--radius-sm);font-size:12px;color:var(--text-sub)">来源页码: P' + (Math.floor(i * (doc.pages / displayChunks.length)) + 1) + ' | 向量ID: vec_' + doc.id + '_' + c.id + ' | 创建时间: ' + doc.updatedAt + '</div>';
+    html += '<div class="ci-tags">';
+    c.tags.forEach(function(t) {
+      html += '<span class="ci-tag" style="background:rgba(59,130,246,.08);color:#2563eb">' + t + '</span>';
+    });
+    html += '</div>';
+    html += '</div>';
+    html += '</div>';
+  });
+  html += '</div>';
+}
+
+html += '</div>';
+html += '</div>';
+
+document.getElementById('docDetail').innerHTML = html;
+
+function toggleChunk(id) {
+  var el = document.getElementById('chunk-' + id);
+  if (el) el.classList.toggle('open');
+}
+</script>
+</body>
+</html>
