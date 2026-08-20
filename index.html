@@ -72,11 +72,47 @@
 .src-tag.db{background:rgba(234,88,12,.12);color:#c2410c;border:1px solid rgba(234,88,12,.25)}
 .src-tag.iot{background:rgba(13,148,136,.12);color:#0d9488;border:1px solid rgba(13,148,136,.25)}
 .src-tag.case{background:rgba(124,58,237,.12);color:#7c3aed;border:1px solid rgba(124,58,237,.25)}
-.case-ref{padding:8px 10px;background:var(--bg);border-radius:var(--radius-sm);margin:4px 0}
+.case-ref{padding:8px 10px;background:var(--bg);border-radius:var(--radius-sm);margin:4px 0;cursor:pointer;transition:all .15s;border:1px solid transparent}
+.case-ref:hover{border-color:var(--primary);background:rgba(59,130,246,.03)}
 .case-ref .case-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:2px}
 .case-ref .case-id{font-size:12px;font-weight:600;color:var(--text)}
 .case-ref .case-sim{font-size:11px;color:var(--text-sub)}
 .case-ref .case-desc{font-size:13px;color:var(--text-sub)}
+.case-ref .case-arrow{color:var(--text-sub);flex-shrink:0}
+
+.src-tag.clickable{cursor:pointer;transition:all .15s}
+.src-tag.clickable:hover{filter:brightness(1.1);transform:scale(1.05)}
+.src-tag.clickable::after{content:'›';margin-left:2px;font-size:11px}
+
+.detail-modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:200;display:none;align-items:center;justify-content:center;animation:fadeIn .15s}
+.detail-modal-overlay.show{display:flex}
+.detail-modal{background:var(--surface);border-radius:var(--radius-lg);box-shadow:var(--shadow-lg);max-width:560px;width:90%;max-height:80vh;overflow-y:auto;animation:slideUp .2s}
+.detail-modal .dm-header{padding:16px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.detail-modal .dm-header h3{margin:0;font-size:16px;font-weight:700;display:flex;align-items:center;gap:8px}
+.detail-modal .dm-header .dm-close{background:none;border:none;cursor:pointer;color:var(--text-sub);padding:4px;border-radius:var(--radius-sm);transition:all .15s}
+.detail-modal .dm-header .dm-close:hover{background:var(--bg);color:var(--text)}
+.detail-modal .dm-body{padding:20px}
+.detail-modal .dm-body p{font-size:14px;color:var(--text);line-height:1.6;margin:0 0 12px}
+.detail-modal .dm-sensor-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.detail-modal .dm-sensor-card{padding:12px;background:var(--bg);border-radius:var(--radius-sm);border:1px solid var(--border)}
+.detail-modal .dm-sensor-card .ds-name{font-size:12px;color:var(--text-sub);margin-bottom:4px}
+.detail-modal .dm-sensor-card .ds-value{font-size:20px;font-weight:700;font-family:var(--font-mono)}
+.detail-modal .dm-sensor-card .ds-value .ds-unit{font-size:13px;font-weight:400;color:var(--text-sub);margin-left:2px}
+.detail-modal .dm-sensor-card .ds-threshold{font-size:11px;color:var(--text-sub);margin-top:2px}
+.detail-modal .dm-sensor-card.danger .ds-value{color:#dc2626}
+.detail-modal .dm-sensor-card.warning .ds-value{color:#c2410c}
+.detail-modal .dm-sensor-card.normal .ds-value{color:#059669}
+.detail-modal .dm-wo-list{display:flex;flex-direction:column;gap:8px}
+.detail-modal .dm-wo-item{padding:12px 14px;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-sm);cursor:pointer;transition:all .15s}
+.detail-modal .dm-wo-item:hover{border-color:var(--primary);background:rgba(59,130,246,.03)}
+.detail-modal .dm-wo-item .dw-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+.detail-modal .dm-wo-item .dw-id{font-size:13px;font-weight:600;color:var(--text);font-family:var(--font-mono)}
+.detail-modal .dm-wo-item .dw-status{font-size:11px;padding:2px 8px;border-radius:4px;font-weight:600}
+.detail-modal .dm-wo-item .dw-status.open{background:rgba(59,130,246,.1);color:#2563eb}
+.detail-modal .dm-wo-item .dw-status.closed{background:rgba(16,185,129,.1);color:#059669}
+.detail-modal .dm-wo-item .dw-desc{font-size:13px;color:var(--text);margin-bottom:4px}
+.detail-modal .dm-wo-item .dw-meta{font-size:11px;color:var(--text-sub)}
+.detail-modal .dm-section-title{font-size:13px;font-weight:600;color:var(--text);margin:16px 0 8px;padding-bottom:4px;border-bottom:1px solid var(--border)}
 
 .validation-bar{padding:10px 16px;background:rgba(16,185,129,.06);border-top:1px solid var(--border);display:flex;align-items:center;gap:8px}
 .validation-bar svg{width:16px;height:16px;color:var(--success)}
@@ -2066,7 +2102,13 @@
 </div>
 </div>
 <div class="history-overlay" id="historyOverlay" onclick="toggleHistory()"></div>
-<div class="history-panel" id="historyPanel">
+
+<div class="detail-modal-overlay" id="detailModalOverlay" onclick="closeDetailModal(event)">
+<div class="detail-modal" id="detailModal" onclick="event.stopPropagation()">
+<div class="dm-header"><h3 id="dmTitle"></h3><button class="dm-close" onclick="closeDetailModal()"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+<div class="dm-body" id="dmBody"></div>
+</div>
+</div><div class="history-panel" id="historyPanel">
 <div class="hp-header"><div class="hp-title" id="hpTitle"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path><path d="M12 7v5l4 2"></path></svg><span>提问历史</span></div><button class="hp-close" id="hpClose" onclick="toggleHistory()"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg></button></div>
 <div class="hp-actions"><button class="hp-new-session" id="hpNewSession" onclick="newSession();toggleHistory()"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg><span>新建会话</span></button><button class="hp-clear" onclick="clearHistory()">清空记录</button></div>
 <div class="history-list" id="historyList"><div class="history-group"><div class="hg-date">今天</div><div class="history-item" onclick="handleQuickSend('CNC-07 报警代码 SP9050 怎么处理？');toggleHistory()"><div class="hi-head"><span class="hi-time">14:32</span><span class="hi-status pass"></span></div><div class="hi-query">CNC-07 报警代码 SP9050 怎么处理？</div><div class="hi-meta"><span class="hi-intent" style="background:rgba(124,58,237,.1);color:#7c3aed">故障排查型</span><span class="hi-modules"><span class="module-pill doc">文档</span><span class="module-pill case">案例</span></span></div></div><div class="history-item" onclick="handleQuickSend('今天A产线良率掉了5%，查原因');toggleHistory()"><div class="hi-head"><span class="hi-time">11:05</span><span class="hi-status pass"></span></div><div class="hi-query">今天A产线良率掉了5%，查原因</div><div class="hi-meta"><span class="hi-intent" style="background:rgba(234,88,12,.1);color:#c2410c">异常分析型</span><span class="hi-modules"><span class="module-pill db">数据库</span><span class="module-pill iot">IoT</span></span></div></div><div class="history-item" onclick="handleQuickSend('3号冲压机下个月会不会出问题？');toggleHistory()"><div class="hi-head"><span class="hi-time">09:18</span><span class="hi-status pass"></span></div><div class="hi-query">3号冲压机下个月会不会出问题？</div><div class="hi-meta"><span class="hi-intent" style="background:rgba(16,185,129,.1);color:#059669">预测维护型</span><span class="hi-modules"><span class="module-pill iot">IoT</span><span class="module-pill case">案例</span></span></div></div></div><div class="history-group"><div class="hg-date">昨天</div><div class="history-item" onclick="handleQuickSend('STAMP-02 振动传感器有没有异常？');toggleHistory()"><div class="hi-head"><span class="hi-time">16:45</span><span class="hi-status fail"></span></div><div class="hi-query">STAMP-02 振动传感器有没有异常？</div><div class="hi-meta"><span class="hi-intent" style="background:rgba(16,185,129,.1);color:#059669">预测维护型</span><span class="hi-modules"><span class="module-pill iot">IoT</span></span></div></div><div class="history-item" onclick="handleQuickSend('上个月哪些设备的故障率最高？');toggleHistory()"><div class="hi-head"><span class="hi-time">10:20</span><span class="hi-status pass"></span></div><div class="hi-query">上个月哪些设备的故障率最高？</div><div class="hi-meta"><span class="hi-intent" style="background:rgba(59,130,246,.1);color:#2563eb">统计查询型</span><span class="hi-modules"><span class="module-pill db">数据库</span></span></div></div></div><div class="history-group"><div class="hg-date">08-17</div><div class="history-item" onclick="handleQuickSend('切削液泵的日常维护周期和检查项有哪些？');toggleHistory()"><div class="hi-head"><span class="hi-time">15:30</span><span class="hi-status pass"></span></div><div class="hi-query">切削液泵的日常维护周期和检查项有哪些？</div><div class="hi-meta"><span class="hi-intent" style="background:rgba(59,130,246,.1);color:#2563eb">咨询查询型</span><span class="hi-modules"><span class="module-pill doc">文档</span></span></div></div></div></div>
@@ -2184,20 +2226,34 @@ function runDiagnosticFlow(query, container, sendBtn) {
   }, 700);
 }
 
+function renderSrcTag(src, type) {
+  var cls = 'src-tag ' + type;
+  if (type === 'iot') {
+    return '<span class="' + cls + ' clickable" onclick="showIotModal(\'' + src + '\')">' + src + '</span>';
+  } else if (type === 'db') {
+    return '<span class="' + cls + ' clickable" onclick="showWorkOrderModal(\'' + src + '\')">' + src + '</span>';
+  } else if (type === 'doc') {
+    var docMap = { 'SOP P8': 'D002', 'SOP P15': 'D002', 'SOP P16': 'D002', 'SOP P24': 'D002', 'SOP P25': 'D002', '手册 P142': 'D001', '手册 P143': 'D001', '手册 P156': 'D001', '手册 P157': 'D001', '手册 P168': 'D001', '手册 P89': 'D001' };
+    var docId = docMap[src] || 'D001';
+    return '<a href="doc-detail.html?id=' + docId + '" class="' + cls + ' clickable" style="text-decoration:none">' + src + '</a>';
+  }
+  return '<span class="' + cls + '">' + src + '</span>';
+}
+
 function renderAnswer(answer) {
   var html = '<div class="answer-card fade-in">' +
     '<div class="answer-header">' + ICONS['check-circle'] + '<span class="step-label">诊断结果</span></div>';
 
   var causeSrcs = answer.causeSources.map(function(s) {
-    return '<span class="src-tag ' + s.type + '">' + s.tag + '</span>';
+    return renderSrcTag(s.tag, s.type);
   }).join('');
   html += '<div class="answer-section"><h4>故障原因</h4>' +
     '<p>' + answer.cause + causeSrcs + '</p></div>';
 
   html += '<div class="answer-section"><h4>处理步骤</h4>';
   answer.steps.forEach(function(step, i) {
-    var srcTag = '<span class="src-tag ' + step.type + '">' + step.src + '</span>';
-    if (step.src2) srcTag += '<span class="src-tag ' + step.type2 + '">' + step.src2 + '</span>';
+    var srcTag = renderSrcTag(step.src, step.type);
+    if (step.src2) srcTag += renderSrcTag(step.src2, step.type2);
     html += '<div class="step-item"><div class="step-num">' + (i+1) + '</div>' +
       '<div class="step-content">' + step.text + srcTag + '</div></div>';
   });
@@ -2205,7 +2261,7 @@ function renderAnswer(answer) {
 
   html += '<div class="answer-section"><h4>数据支撑</h4>';
   answer.data.forEach(function(d) {
-    var srcTag = '<span class="src-tag ' + d.type + '">' + d.src + '</span>';
+    var srcTag = renderSrcTag(d.src, d.type);
     html += '<p>' + d.text + srcTag + '</p>';
   });
   html += '</div>';
@@ -2213,10 +2269,12 @@ function renderAnswer(answer) {
   html += '<div class="answer-section"><h4>参考案例</h4>';
   answer.cases.forEach(function(c) {
     var vBadge = c.verified ? '<span class="badge green">已验证</span>' : '<span class="badge orange">未验证</span>';
-    html += '<div class="case-ref"><div class="case-head">' +
+    html += '<a href="case-detail.html?id=' + c.id + '" class="case-ref" style="text-decoration:none;display:block">' +
+      '<div class="case-head">' +
       '<span class="case-id">案例 #' + c.id + '</span>' +
       '<span class="case-sim">相似度 ' + c.sim + '% ' + vBadge + '</span></div>' +
-      '<div class="case-desc">' + c.desc + '</div></div>';
+      '<div class="case-desc">' + c.desc + '</div>' +
+      '<div style="text-align:right;margin-top:4px"><span style="font-size:12px;color:var(--primary)">查看详情 ›</span></div></a>';
   });
   html += '</div>';
 
@@ -2232,6 +2290,86 @@ function renderAnswer(answer) {
 
   html += '</div>';
   return html;
+}
+
+function closeDetailModal(e) {
+  if (e && e.target.id !== 'detailModalOverlay') return;
+  document.getElementById('detailModalOverlay').classList.remove('show');
+}
+
+function showIotModal(src) {
+  var sensors = (DB.iotSensors || []).map(function(s) {
+    return '<div class="dm-sensor-card ' + s.status + '">' +
+      '<div class="ds-name">' + s.name + '</div>' +
+      '<div class="ds-value">' + s.value + '<span class="ds-unit">' + s.unit + '</span></div>' +
+      '<div class="ds-threshold">阈值: ' + s.threshold + ' ' + s.unit + '</div>' +
+      '</div>';
+  }).join('');
+  var trendNote = '';
+  if (src.indexOf('趋势') > -1) {
+    trendNote = '<p>近 7 天传感器数据趋势分析，振动 RMS 值从 2.1mm/s 持续上升至 4.8mm/s，增幅 114%，超出报警阈值 4.0mm/s。温度和电流同步上升，判断为主轴冷却不足导致的联动异常。</p>';
+  } else if (src.indexOf('SCADA') > -1 || src.indexOf('实时') > -1) {
+    trendNote = '<p>SCADA 实时数据采集，采样间隔 1 秒。当前主轴振动和电流均超出安全阈值，系统已自动触发报警。建议立即执行预防性维护。</p>';
+  } else {
+    trendNote = '<p>IoT 传感器网络实时监测数据，涵盖振动、温度、电流、流量等关键指标。数据通过 MQTT 协议采集，采样频率 1Hz，异常自动触发报警。</p>';
+  }
+  document.getElementById('dmTitle').innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="color:var(--iot)"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>' + src;
+  document.getElementById('dmBody').innerHTML = trendNote + '<div class="dm-section-title">实时传感器数据</div><div class="dm-sensor-grid">' + sensors + '</div>';
+  document.getElementById('detailModalOverlay').classList.add('show');
+}
+
+function showWorkOrderModal(src) {
+  var workOrders = [];
+  var title = src;
+  var iconColor = 'var(--db)';
+
+  if (src.indexOf('工单') > -1) {
+    title = 'MES 工单记录';
+    workOrders = [
+      { id: 'WO-0819-01', status: 'open', desc: 'CNC-07 主轴振动异常，需检查切削液系统', meta: '创建: 08-19 14:30 | 负责人: 李工 | 设备: CNC-07' },
+      { id: 'WO-0818-03', status: 'open', desc: 'STAMP-02 离合器压力偏低，待件维修', meta: '创建: 08-18 09:15 | 负责人: 赵强 | 设备: STAMP-02' },
+      { id: 'WO-0818-02', status: 'closed', desc: 'CNC-07 切削液滤芯堵塞，已更换滤芯', meta: '完成: 08-18 16:20 | 负责人: 李工 | 停机: 2.0h' },
+      { id: 'WO-0817-05', status: 'open', desc: 'ASSY-01 传送带卡顿，处理中', meta: '创建: 08-17 16:20 | 负责人: 孙伟 | 设备: ASSY-01' },
+    ];
+  } else if (src.indexOf('库存') > -1 || src.indexOf('ERP') > -1) {
+    title = 'ERP 库存查询';
+    workOrders = [
+      { id: 'FL-07-Standard', status: 'open', desc: '切削液滤芯（标准型），当前库存: 0 件，安全库存: 5 件', meta: '供应商: 海达滤材 | 采购周期: 3 天 | 参考价: ¥85/件' },
+      { id: 'CL-03-SEAL', status: 'closed', desc: '离合器密封件，当前库存: 3 件，安全库存: 2 件', meta: '供应商: 密封科技 | 采购周期: 5 天 | 参考价: ¥320/件' },
+      { id: 'PUMP-CL-07', status: 'closed', desc: '切削液泵总成，当前库存: 1 件，安全库存: 1 件', meta: '供应商: 泵阀供应 | 采购周期: 7 天 | 参考价: ¥2,800/件' },
+    ];
+  } else if (src.indexOf('工时') > -1) {
+    title = 'MES 加工工时';
+    workOrders = [
+      { id: 'CNC-07', status: 'open', desc: '刀具累计加工时长: 48 小时，已超更换周期（40 小时）', meta: '上次换刀: 08-14 10:00 | 当前刀具: 硬质合金立铣刀 Φ12' },
+      { id: 'CNC-05', status: 'closed', desc: '刀具累计加工时长: 32 小时，正常', meta: '上次换刀: 08-16 14:00 | 当前刀具: 硬质合金面铣刀 Φ50' },
+    ];
+  } else if (src.indexOf('产量') > -1 || src.indexOf('质检') > -1 || src.indexOf('统计') > -1) {
+    title = 'MES 生产统计';
+    workOrders = [
+      { id: 'A产线-今日', status: 'open', desc: '产量: 1200 件 | 不良: 105 件 | 良率: 91.2%（目标 95%）', meta: 'CNC-07 不良: 18 件 | 缺陷: 外径超差 +0.05mm' },
+      { id: '7月统计', status: 'closed', desc: '总停机: 29.0h | 故障: 10 次 | 同比 6 月下降 17.1%', meta: 'CNC-07: 12.5h | STAMP-01: 8.0h | CNC-05: 6.0h' },
+    ];
+  } else {
+    title = 'MES 系统数据';
+    workOrders = [
+      { id: 'WO-0819-01', status: 'open', desc: 'CNC-07 主轴振动异常', meta: '创建: 08-19 14:30 | 负责人: 李工' },
+      { id: 'WO-0818-02', status: 'closed', desc: 'CNC-07 切削液滤芯堵塞', meta: '完成: 08-18 16:20 | 停机: 2.0h' },
+    ];
+  }
+
+  var woList = workOrders.map(function(w) {
+    var statusText = w.status === 'open' ? '进行中' : '已完成';
+    return '<div class="dm-wo-item" onclick="location.href=\'knowledge.html\'">' +
+      '<div class="dw-head"><span class="dw-id">' + w.id + '</span>' +
+      '<span class="dw-status ' + w.status + '">' + statusText + '</span></div>' +
+      '<div class="dw-desc">' + w.desc + '</div>' +
+      '<div class="dw-meta">' + w.meta + '</div></div>';
+  }).join('');
+
+  document.getElementById('dmTitle').innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="color:' + iconColor + '"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>' + title;
+  document.getElementById('dmBody').innerHTML = '<p>来源: ' + src + ' · 数据来源: MES/ERP 系统 · 最后更新: 2026-08-20</p><div class="dm-section-title">记录列表</div><div class="dm-wo-list">' + woList + '</div>';
+  document.getElementById('detailModalOverlay').classList.add('show');
 }
 
 var HISTORY_KEY = 'diagnoseHistory';
