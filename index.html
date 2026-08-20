@@ -2223,6 +2223,8 @@ function runDiagnosticFlow(query, container, sendBtn) {
     diagnose(query).then(function(res) {
       var data = res.data;
 
+      saveToHistory(query, data.intent.type, data.intent.color, data.answer.validation.passed, data.modules);
+
       var moduleNames = { doc: '文档检索', db: '数据库查询', iot: 'IoT时序', case: '案例匹配' };
       var modulesHTML = data.modules.map(function(m) {
         return '<span class="module-pill ' + m + '">' + moduleNames[m] + '</span>';
@@ -2252,7 +2254,6 @@ function runDiagnosticFlow(query, container, sendBtn) {
           step2.innerHTML = renderAnswer(data.answer);
           container.scrollTop = container.scrollHeight;
           sendBtn.disabled = false;
-          saveToHistory(query, data.intent.type, data.intent.color, data.answer.validation.passed, data.modules);
           saveCurrentSession(query, data);
         }, 800);
       }, 800);
@@ -2431,6 +2432,9 @@ function saveHistory() {
 }
 
 function saveToHistory(query, intent, intentColor, passed, modules) {
+  if (!historyData || !Array.isArray(historyData)) {
+    loadHistory();
+  }
   var now = new Date();
   var time = String(now.getHours()).padStart(2,'0') + ':' + String(now.getMinutes()).padStart(2,'0');
   historyData.unshift({ id:'h'+now.getTime(), query:query, time:time, date:'今天', intent:intent, intentColor:intentColor, passed:passed, modules:modules });
