@@ -2406,12 +2406,11 @@ function showWorkOrderModal(src) {
   document.getElementById('detailModalOverlay').classList.add('show');
 }
 
-var HISTORY_KEY = 'diagnoseHistory';
 var historyData = [];
 
 function loadHistory() {
   try {
-    var saved = localStorage.getItem(HISTORY_KEY);
+    var saved = localStorage.getItem('diagnoseHistory');
     historyData = saved ? JSON.parse(saved) : [];
   } catch(e) { historyData = []; }
   if (historyData.length === 0) {
@@ -2428,7 +2427,7 @@ function loadHistory() {
 }
 
 function saveHistory() {
-  try { localStorage.setItem(HISTORY_KEY, JSON.stringify(historyData)); } catch(e) {}
+  try { localStorage.setItem('diagnoseHistory', JSON.stringify(historyData)); } catch(e) {}
 }
 
 function saveToHistory(query, intent, intentColor, passed, modules) {
