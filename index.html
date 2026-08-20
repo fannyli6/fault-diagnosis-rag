@@ -2149,7 +2149,39 @@ document.getElementById('sendBtn').innerHTML = ICONS['send'] + '<span>发送</sp
 loadHistory();
 renderHistory();
 updateHistoryBtn();
-restoreCurrentSession();
+try {
+  var _saved = localStorage.getItem('currentSession');
+  if (_saved) {
+    var _session = JSON.parse(_saved);
+    if (_session && _session.length > 0) {
+      var _messages = document.getElementById('chatMessages');
+      var _empty = document.getElementById('chatEmpty');
+      if (_empty) _empty.style.display = 'none';
+      _session.forEach(function(item) {
+        var _userMsg = document.createElement('div');
+        _userMsg.className = 'user-msg fade-in';
+        _userMsg.innerHTML = '<div class="msg-bubble">' + item.query + '</div>';
+        _messages.appendChild(_userMsg);
+
+        var _moduleNames = { doc: '文档检索', db: '数据库查询', iot: 'IoT时序', case: '案例匹配' };
+        var _modulesHTML = item.modules.map(function(m) {
+          return '<span class="module-pill ' + m + '">' + _moduleNames[m] + '</span>';
+        }).join('');
+
+        var _aiMsg = document.createElement('div');
+        _aiMsg.className = 'ai-msg fade-in';
+        _aiMsg.innerHTML = '<div class="router-card">' +
+          '<div class="router-head">' + ICONS['git-branch'] + '<span class="step-label">Router 意图分类</span></div>' +
+          '<div class="intent-row"><span class="intent-badge ' + item.intent.color + '">' + item.intent.type + '</span></div>' +
+          '<div class="modules-row"><span class="modules-label">激活模块：</span>' + _modulesHTML + '</div>' +
+          '<div class="conf-text">分类置信度：' + item.intent.confidence + '%</div></div>' +
+          renderAnswer(item.answer);
+        _messages.appendChild(_aiMsg);
+      });
+      _messages.scrollTop = _messages.scrollHeight;
+    }
+  }
+} catch(e) { console.error('Session restore error:', e); }
 document.getElementById('hpTitle').innerHTML = ICONS['history'] + '<span>提问历史</span>';
 document.getElementById('hpClose').innerHTML = ICONS['x'];
 
@@ -2445,21 +2477,19 @@ function toggleHistory() {
   document.getElementById('historyOverlay').classList.toggle('open');
 }
 
-var SESSION_KEY = 'currentSession';
-
 function saveCurrentSession(query, data) {
   try {
     var session = [];
-    var saved = localStorage.getItem(SESSION_KEY);
+    var saved = localStorage.getItem('currentSession');
     if (saved) session = JSON.parse(saved);
     session.push({ query: query, intent: data.intent, modules: data.modules, answer: data.answer });
-    localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    localStorage.setItem('currentSession', JSON.stringify(session));
   } catch(e) {}
 }
 
 function restoreCurrentSession() {
   try {
-    var saved = localStorage.getItem(SESSION_KEY);
+    var saved = localStorage.getItem('currentSession');
     if (!saved) return false;
     var session = JSON.parse(saved);
     if (!session || session.length === 0) return false;
@@ -2491,11 +2521,11 @@ function restoreCurrentSession() {
     });
     messages.scrollTop = messages.scrollHeight;
     return true;
-  } catch(e) { return false; }
+  } catch(e) { console.error('Session restore error:', e); return false; }
 }
 
 function newSession() {
-  localStorage.removeItem(SESSION_KEY);
+  localStorage.removeItem('currentSession');
   var messages = document.getElementById('chatMessages');
   messages.innerHTML = '<div class="chat-empty" id="chatEmpty">' +
     '<div class="empty-icon">' + ICONS['message-square'] + '</div>' +
