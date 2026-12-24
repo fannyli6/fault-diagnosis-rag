@@ -611,6 +611,7 @@ const ROLE_MAP = {
 // nav items (frozen — all pages reference this)
 const NAV_ITEMS = [
   { key: 'diagnose', label: '故障诊断', href: 'index.html', icon: 'message-square' },
+  { key: 'aftersales', label: '售后诊断', href: 'aftersales.html', icon: 'wrench' },
   { key: 'knowledge', label: '知识库', href: 'knowledge.html', icon: 'database' },
   { key: 'modules', label: '模块管理', href: 'modules.html', icon: 'layout-grid' },
   { key: 'test', label: '验证问题集', href: 'test-cases.html', icon: 'check-square' },

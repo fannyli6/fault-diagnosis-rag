@@ -151,3 +151,89 @@ async function fetchIotSensors(equipmentId) {
   await delay(300);
   return { code: 0, data: DB.iotSensors };
 }
+
+// ===== SPEC-11 售后工单四步诊断 =====
+function aftersalesMissResponse() {
+  return {
+    general: true,
+    locatedPart: '待诊断定位',
+    locatedPartEvidence: '未检索到知识库依据',
+    candidates: [],
+    sources: [],
+    action: null,
+    note: '未检索到知识库依据 · 大模型通用回答 · 仅供参考'
+  };
+}
+
+function aftersalesPool() {
+  return (typeof window !== 'undefined' && window.AFTERSALES_DATA) || { cases: [], edgeCases: [], docs: [] };
+}
+
+// GET /api/aftersales/catalog — 快捷入口与来源文档目录（UI 元数据）
+async function aftersalesCatalog() {
+  if (API_MODE === 'http') return apiRequest('GET', '/api/aftersales/catalog');
+  await delay(150);
+  var pool = aftersalesPool();
+  var all = (pool.cases || []).concat(pool.edgeCases || []);
+  return {
+    code: 0,
+    data: {
+      categories: [
+        { key: '', label: '全部设备' },
+        { key: 'VFD', label: '变频器 / 伺服驱动' },
+        { key: 'ELV', label: '电梯控制柜' },
+        { key: 'PLC', label: 'PLC 控制器' }
+      ],
+      shortcuts: all.map(function (c) {
+        return {
+          id: c.id,
+          category: c.category,
+          categoryLabel: c.categoryLabel,
+          workOrderType: c.workOrderType,
+          phenomena: c.phenomena.join('；'),
+          general: !!c.general
+        };
+      }),
+      docs: pool.docs || []
+    }
+  };
+}
+
+// POST /api/aftersales/diagnose — 现象→部件→根因Top3→处置建议
+async function aftersalesDiagnose(phenomena, options) {
+  if (API_MODE === 'http') {
+    var body = { phenomena: phenomena };
+    if (options && options.category) body.category = options.category;
+    if (options && options.workOrderType) body.workOrderType = options.workOrderType;
+    return apiRequest('POST', '/api/aftersales/diagnose', body);
+  }
+  await delay(500);
+  var q = Array.isArray(phenomena) ? phenomena.join(' ') : String(phenomena || '').trim();
+  var cat = options && options.category ? options.category : '';
+  var wot = options && options.workOrderType ? options.workOrderType : '';
+  var pool = aftersalesPool();
+  var all = (pool.cases || []).concat(pool.edgeCases || []);
+
+  // 1. 精确/关键词匹配（类别与工单类型作为过滤条件）
+  var best = null;
+  var bestScore = 0;
+  for (var i = 0; i < all.length; i++) {
+    var item = all[i];
+    if (cat && item.category && item.category !== cat) continue;
+    if (wot && item.workOrderType && item.workOrderType !== wot) continue;
+    var text = (item.phenomena || []).join(' ') + ' ' + (item.keywords || []).join(' ');
+    var score = 0;
+    if (q && (item.phenomena || []).some(function (p) { return q.indexOf(p) > -1 || p.indexOf(q) > -1; })) score += 3;
+    for (var j = 0; j < (item.keywords || []).length; j++) {
+      if (q.indexOf(item.keywords[j]) > -1) score++;
+    }
+    if (score > bestScore) { bestScore = score; best = item; }
+  }
+  if (best && bestScore > 0) {
+    if (best.general) return { code: 0, data: aftersalesMissResponse() };
+    return { code: 0, data: JSON.parse(JSON.stringify(best)) };
+  }
+
+  // 2. 未命中不得冒充权威（SPEC-11 §2.5）
+  return { code: 0, data: aftersalesMissResponse() };
+}

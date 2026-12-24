@@ -17,9 +17,9 @@
 |---|---|---|
 | `format` | UTF-8 无 BOM、LF 换行、无孤立 CR、行尾无空白、JS 无 Tab、文件末尾换行 | 打回 |
 | `html-link` | HTML 标签闭合、`lang="zh-CN"`、UTF-8、非空 `title`；全站 `href`/`src` 与 JS 页面跳转、docs 内部 `.md` 链接无死链 | 打回 |
-| **`spec-diff`** | 比对 `api.js` 七函数与双模式要素（`04` §1/§4）、`config.js` 引入顺序；`NAV_ITEMS` 与 `05` §0；`DB` 顶层键与 `03` §1；`ROLE_MAP` 与 `01` §2；页面白名单 8 个 | 打回，补 Spec |
-| **`data-sync`** | `scripts/build-data.mjs --check`：校验 `test-cases.json`（27 条/7 类）、`source_ref_map.json`（Dxxx 映射）与生成物一致，页面无硬编码 | 打回，先 `npm run build:data` |
-| **`cases`** | vm 结构断言 + `scripts/contract-test.mjs` 双模式回归：27 用例 + 7 只读接口 mock/http 深度一致、未命中 `general=true`、5 错误码映射 | 打回 |
+| **`spec-diff`** | 比对 `api.js` 9 函数与双模式要素（`04` §1/§4）、`config.js` 引入顺序；`NAV_ITEMS`（6 项）与 `05` §0；`DB` 顶层键与 `03` §1；`ROLE_MAP` 与 `01` §2；页面白名单 9 个（含 `aftersales.html`） | 打回，补 Spec |
+| **`data-sync`** | `scripts/build-data.mjs --check`：校验 `test-cases.json`（27 条/7 类）、`source_ref_map.json`（Dxxx 映射）、`aftersales-cases.json`（6 正例 + 2 边界 + 6 文档，含验证档位与来源合法性）与生成物一致，页面无硬编码 | 打回，先 `npm run build:data` |
+| **`cases`** | vm 结构断言 + `scripts/contract-test.mjs`（27 用例 + 7 只读接口 + 8 售后用例 + 目录，mock/http 深度一致、未命中 `general=true`、5 错误码映射）+ `scripts/aftersales-ui-test.mjs`（未确认锁处置 / 确认跳处置 / 回看仅已确认 / 未命中兜底） | 打回 |
 | `secret-scan` | 正则扫描 sk-/ghp_/AKIA/AIza/私钥头（含 `docs/`、`deploy.yml`） | 阻断，轮换密钥 |
 | 人审 | 研发负责人 + PM（按 `06` 判定） | 驳回重做 |
 
