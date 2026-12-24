@@ -2116,6 +2116,8 @@
 </div>
 
 <script src="mock.js"></script>
+<script src="config.js"></script>
+<script src="source-ref-map.js"></script>
 <script src="api.js"></script>
 <script>
 document.getElementById('appNav').innerHTML = renderNav('diagnose');
@@ -2268,8 +2270,7 @@ function renderSrcTag(src, type) {
   } else if (type === 'db') {
     return '<span class="' + cls + ' clickable" onclick="showWorkOrderModal(\'' + src + '\')">' + src + '</span>';
   } else if (type === 'doc') {
-    var docMap = { 'SOP P8': 'D002', 'SOP P15': 'D002', 'SOP P16': 'D002', 'SOP P24': 'D002', 'SOP P25': 'D002', '手册 P142': 'D001', '手册 P143': 'D001', '手册 P156': 'D001', '手册 P157': 'D001', '手册 P168': 'D001', '手册 P89': 'D001' };
-    var docId = docMap[src] || 'D001';
+    var docId = (window.SOURCE_REF_MAP && window.SOURCE_REF_MAP[src]) || 'D001';
     return '<a href="doc-detail.html?id=' + docId + '" target="_blank" class="' + cls + ' clickable" style="text-decoration:none">' + src + '</a>';
   }
   return '<span class="' + cls + '">' + src + '</span>';

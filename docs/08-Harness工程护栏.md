@@ -11,20 +11,19 @@
 
 ## 2. PR 合并闸门（必须全绿）
 
-统一入口：`npm run verify`（即 `node scripts/verify.mjs`，**零外部依赖，Node ≥18**），分 5 道闸门：
+统一入口：`npm run verify`（即 `node scripts/verify.mjs`，**零外部依赖，Node ≥18**），分 6 道闸门：
 
 | 闸门 | 工具/动作（适配纯静态仓库） | 不通过处理 |
 |---|---|---|
-| `format` | UTF-8 无 BOM、LF 换行、行尾无空白、JS 无 Tab、文件末尾换行 | 打回 |
+| `format` | UTF-8 无 BOM、LF 换行、无孤立 CR、行尾无空白、JS 无 Tab、文件末尾换行 | 打回 |
 | `html-link` | HTML 标签闭合、`lang="zh-CN"`、UTF-8、非空 `title`；全站 `href`/`src` 与 JS 页面跳转、docs 内部 `.md` 链接无死链 | 打回 |
-| **`spec-diff`** | 比对 `api.js` 七函数与 `04` §1；`NAV_ITEMS` 与 `05` §0；`DB` 顶层键与 `03` §1；`ROLE_MAP` 与 `01` §2；页面白名单 8 个 | 打回，补 Spec |
-| **`cases`** | vm 加载 `mock.js`+`api.js`，校验 27 条预置问答、意图枚举（5 诊断 + 4 边界）、模块与来源类型枚举、`answer` 四要素与 `validation` | 打回 |
+| **`spec-diff`** | 比对 `api.js` 七函数与双模式要素（`04` §1/§4）、`config.js` 引入顺序；`NAV_ITEMS` 与 `05` §0；`DB` 顶层键与 `03` §1；`ROLE_MAP` 与 `01` §2；页面白名单 8 个 | 打回，补 Spec |
+| **`data-sync`** | `scripts/build-data.mjs --check`：校验 `test-cases.json`（27 条/7 类）、`source_ref_map.json`（Dxxx 映射）与生成物一致，页面无硬编码 | 打回，先 `npm run build:data` |
+| **`cases`** | vm 结构断言 + `scripts/contract-test.mjs` 双模式回归：27 用例 + 7 只读接口 mock/http 深度一致、未命中 `general=true`、5 错误码映射 | 打回 |
 | `secret-scan` | 正则扫描 sk-/ghp_/AKIA/AIza/私钥头（含 `docs/`、`deploy.yml`） | 阻断，轮换密钥 |
 | 人审 | 研发负责人 + PM（按 `06` 判定） | 驳回重做 |
 
-> P1 接入 `http` 模式后追加 `pytest`（覆盖率 ≥70%）、`ruff`/`black` 与鉴权越权用例；密钥扫描同步接入 `gitleaks` 作为第二道兜底。
-
-> P1 接入 `http` 模式后追加：`pytest` 后端单测覆盖率 ≥ 70%、契约测试（mock/http 双模式字段一致）、`ruff`/`black`、鉴权与越权用例。
+> P2 接入真实后端后追加 `pytest`（覆盖率 ≥70%）、`ruff`/`black` 与鉴权越权用例；密钥扫描同步接入 `gitleaks` 作为第二道兜底。
 
 ## 3. Pre-commit Hooks（本地）
 
@@ -34,7 +33,7 @@
 ## 4. CI/CD 流水线
 
 ```
-push / PR ─▶ npm run verify（format / html-link / spec-diff / cases / secret-scan）─▶ smoke
+push / PR ─▶ npm run verify（format / html-link / spec-diff / data-sync / cases双模式 / secret-scan）─▶ smoke
                                                                           │
                                                                    all green ─▶ 可合 PR
 merge main ─▶ actions/configure-pages ─▶ upload-pages-artifact ─▶ deploy-pages ─▶ 公网冒烟

@@ -3,11 +3,12 @@
  * Harness 校验脚本（零依赖，Node >= 18）
  * 对应 Spec：00-开发文档总览.md / 04-API规格.md / 05-页面与交互规格.md / 06-验收标准.md / 08-Harness工程护栏.md
  * 用法：node scripts/verify.mjs [--quick]
- * 闸门：format / html-link / spec-diff / cases / secret
+ * 闸门：format / html-link / spec-diff / data-sync / cases(双模式) / secret-scan
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -50,6 +51,7 @@ gate('format', (errs) => {
     const buf = fs.readFileSync(path.join(ROOT, f));
     if (buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf) errs.push(`${f}: 禁止 UTF-8 BOM`);
     if (buf.includes(Buffer.from('\r\n'))) errs.push(`${f}: 使用 LF 换行，禁止 CRLF`);
+    if (buf.includes(0x0d)) errs.push(`${f}: 禁止孤立 CR 字符`);
     if (buf.length && !buf.toString('utf8').endsWith('\n')) errs.push(`${f}: 文件末尾需换行`);
     const lines = buf.toString('utf8').split('\n');
     lines.forEach((l, i) => {
@@ -144,6 +146,15 @@ gate('spec-diff', (errs) => {
   for (const f of EXPECTED_FUNCS) {
     if (!funcs.includes(f)) errs.push(`api.js: 缺少契约函数 ${f}（04 §1）`);
   }
+  for (const sym of ['API_MODE', 'API_BASE', 'authHeaders', 'generalFallbackAnswer']) {
+    if (!api.includes(sym)) errs.push(`api.js: 缺少双模式契约要素 ${sym}（04 §4）`);
+  }
+  for (const f of ['index.html', 'knowledge.html', 'modules.html']) {
+    const c = read(f);
+    if (c.indexOf('<script src="config.js"></script>') === -1 || c.indexOf('<script src="config.js"></script>') > c.indexOf('<script src="api.js"></script>')) {
+      errs.push(`${f}: config.js 必须在 api.js 之前引入（04 §4）`);
+    }
+  }
   const mock = read('mock.js');
   const navBlock = mock.slice(mock.indexOf('const NAV_ITEMS'), mock.indexOf('// Lucide'));
   for (const k of EXPECTED_NAV) {
@@ -164,7 +175,26 @@ gate('spec-diff', (errs) => {
   }
 });
 
-// ---------- 4. 27 cases ----------
+// ---------- 4. data-sync ----------
+gate('data-sync', (errs) => {
+  try {
+    execFileSync(process.execPath, [path.join(ROOT, 'scripts/build-data.mjs'), '--check'], { cwd: ROOT, stdio: 'pipe' });
+  } catch (e) {
+    errs.push((e.stderr || e.stdout || e.message).toString().trim());
+  }
+  const cases = JSON.parse(read('test-cases.json'));
+  if (cases.length !== 27) errs.push(`test-cases.json 应为 27 条，实际 ${cases.length}`);
+  if (new Set(cases.map((c) => c.cat)).size !== 7) errs.push('test-cases.json 场景类别应为 7 类');
+  const map = JSON.parse(read('source_ref_map.json'));
+  if (Object.keys(map).length < 10) errs.push('source_ref_map.json 映射条目不足');
+  for (const [k, v] of Object.entries(map)) {
+    if (!/^D\d{3}$/.test(v)) errs.push(`source_ref_map.json: ${k} -> ${v} 非法文档 ID`);
+  }
+  if (/var CASES = \[/.test(read('test-cases.html'))) errs.push('test-cases.html: 用例不得硬编码，须引用 test-cases-data.js');
+  if (/var docMap = \{/.test(read('index.html'))) errs.push('index.html: 来源映射不得硬编码，须引用 source-ref-map.js');
+});
+
+// ---------- 5. 27 cases + mock/http 双模式回归 ----------
 gate('cases', (errs) => {
   const ctx = vm.createContext({ window: {}, localStorage: { getItem: () => null }, console });
   vm.runInContext(read('mock.js') + '\n' + read('api.js'), ctx, { filename: 'mock+api.js' });
@@ -189,9 +219,14 @@ gate('cases', (errs) => {
       if (!s.tag && !s.src) errs.push(`用例 "${q}": 来源缺少标签`);
     }
   }
+  try {
+    execFileSync(process.execPath, [path.join(ROOT, 'scripts/contract-test.mjs')], { cwd: ROOT, stdio: 'pipe' });
+  } catch (e) {
+    errs.push('双模式契约回归失败：\n' + (e.stdout || e.stderr || e.message).toString().trim());
+  }
 });
 
-// ---------- 5. secret-scan ----------
+// ---------- 6. secret-scan ----------
 const SECRET_PATTERNS = [
   ['OpenAI/ DashScope key', /sk-[A-Za-z0-9_-]{20,}/g],
   ['GitHub token', /gh[pousr]_[A-Za-z0-9]{20,}/g],

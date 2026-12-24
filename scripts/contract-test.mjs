@@ -1,0 +1,127 @@
+#!/usr/bin/env node
+/**
+ * M1 双模式契约回归（Spec: docs/04 §5、docs/06 §2、docs/08 §2）
+ * 对 27 条验证问题 + 7 个只读接口跑 mock / http 双模式字段深度一致性比对
+ * 用法：node scripts/contract-test.mjs
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const PORT = Number(process.env.CONTRACT_PORT || 4179);
+const BASE = `http://127.0.0.1:${PORT}`;
+const errs = [];
+
+function loadMode(mode) {
+  const w = { __RAG_API_MODE__: mode, __RAG_API_BASE__: mode === 'http' ? BASE : '' };
+  const ctx = vm.createContext({
+    window: w,
+    localStorage: { getItem: () => null },
+    setTimeout: (fn) => { fn(); return 0; },
+    fetch: mode === 'http' ? globalThis.fetch : () => { throw new Error('mock 模式不得发起网络请求'); },
+    console,
+  });
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'mock.js'), 'utf8') + '\n' + fs.readFileSync(path.join(ROOT, 'api.js'), 'utf8'), ctx, { filename: `${mode}-fixture.js` });
+  return ctx;
+}
+
+function assertSame(label, a, b) {
+  const sa = JSON.stringify(a);
+  const sb = JSON.stringify(b);
+  if (sa !== sb) errs.push(`${label}: mock/http 响应不一致\n    mock: ${sa.slice(0, 300)}\n    http: ${sb.slice(0, 300)}`);
+}
+
+async function waitReady(child) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('契约测试服务启动超时')), 8000);
+    child.stdout.on('data', (d) => {
+      if (d.toString().includes('READY')) { clearTimeout(timer); resolve(); }
+    });
+    child.on('exit', (code) => { clearTimeout(timer); reject(new Error('契约测试服务退出 ' + code)); });
+  });
+}
+
+const server = spawn(process.execPath, [path.join(ROOT, 'scripts/mock-http-server.mjs'), String(PORT)], { stdio: ['ignore', 'pipe', 'pipe'] });
+let serverErr = '';
+server.stderr.on('data', (d) => { serverErr += d.toString(); });
+
+try {
+  await waitReady(server);
+  const mockCtx = loadMode('mock');
+  const httpCtx = loadMode('http');
+
+  // 1. 27 条验证问题双模式回归
+  const cases = JSON.parse(fs.readFileSync(path.join(ROOT, 'test-cases.json'), 'utf8'));
+  if (cases.length !== 27) errs.push(`test-cases.json 应为 27 条，实际 ${cases.length}`);
+  const EDGE = new Set(['非诊断意图', '超范围', '意图不完整', '意图模糊']);
+
+  for (const tc of cases) {
+    const rMock = await vm.runInContext(`diagnose(${JSON.stringify(tc.q)})`, mockCtx);
+    const rHttp = await vm.runInContext(`diagnose(${JSON.stringify(tc.q)})`, httpCtx);
+    assertSame(`用例 ${tc.id} (${tc.q})`, rMock, rHttp);
+    if (rMock.code !== 0 || !rMock.data || !rMock.data.intent || !rMock.data.answer) {
+      errs.push(`用例 ${tc.id}: 契约响应结构不完整`);
+      continue;
+    }
+    if (rMock.data.intent.type !== tc.intent) errs.push(`用例 ${tc.id}: 预期意图 ${tc.intent}，实际 ${rMock.data.intent.type}`);
+    if (EDGE.has(tc.intent) && rMock.data.modules.length !== 0) errs.push(`用例 ${tc.id}: 边界意图不应激活检索模块`);
+  }
+
+  // 2. 7 个只读接口双模式回归
+  const getters = [
+    ['fetchDocuments', 'GET /api/documents'],
+    ['fetchCases', 'GET /api/cases'],
+    ['fetchModules', 'GET /api/modules'],
+    ['fetchDataSources', 'GET /api/data-sources'],
+    ['fetchMetrics', 'GET /api/metrics'],
+    ['fetchUsageStats', 'GET /api/usage-stats'],
+    ['fetchIotSensors', 'GET /api/iot-sensors'],
+  ];
+  for (const [fn, pathName] of getters) {
+    const a = await vm.runInContext(`${fn}()`, mockCtx);
+    const b = await vm.runInContext(`${fn}()`, httpCtx);
+    assertSame(`${fn} (${pathName})`, a, b);
+    if (a.code !== 0 || a.data === undefined) errs.push(`${fn}: 契约响应缺少 code=0/data`);
+  }
+
+  // 3. 未命中硬规则（04 §2.1 / 05 §1.5）
+  const unknown = 'zzqx-9999-nomatch'; // 不含任何预置关键词，确保走未命中分支
+  const uMock = await vm.runInContext(`diagnose(${JSON.stringify(unknown)})`, mockCtx);
+  const uHttp = await vm.runInContext(`diagnose(${JSON.stringify(unknown)})`, httpCtx);
+  assertSame('未命中回答', uMock, uHttp);
+  for (const [label, r] of [['mock', uMock], ['http', uHttp]]) {
+    const a = r.data && r.data.answer;
+    if (!a || a.general !== true) errs.push(`未命中(${label}): 缺少 general=true`);
+    if (a && a.note !== '大模型通用回答·仅供参考') errs.push(`未命中(${label}): note 文案不符`);
+    if (r.data && r.data.modules.length !== 0) errs.push(`未命中(${label}): 不应激活模块`);
+    if (a && a.validation && a.validation.passed !== false) errs.push(`未命中(${label}): validation.passed 应为 false`);
+  }
+
+  // 4. 错误码映射（04 §3）
+  for (const code of [401, 403, 404, 429, 500]) {
+    const r = await vm.runInContext(`apiRequest('GET', '/api/__test_status?code=${code}')`, httpCtx);
+    if (r.code !== code || r.data !== null) errs.push(`错误码映射 ${code}: 实际 ${JSON.stringify(r)}`);
+    const lastErr = vm.runInContext('window.__RAG_API_ERROR__', httpCtx);
+    if (!lastErr || lastErr.code !== code) errs.push(`错误码 ${code}: window.__RAG_API_ERROR__ 未记录`);
+  }
+  const notFound = await vm.runInContext(`apiRequest('GET', '/api/not-exist')`, httpCtx);
+  if (notFound.code !== 404) errs.push(`未知路径应返回 404，实际 ${notFound.code}`);
+
+  console.log('\n=== 双模式契约回归 ===');
+  console.log(`用例: ${cases.length}/27 | 只读接口: ${getters.length}/7 | 未命中: 2/2 | 错误码: 5/5`);
+  if (errs.length) {
+    console.log(`✗ FAIL (${errs.length})`);
+    errs.forEach((e) => console.log('   - ' + e));
+    process.exitCode = 1;
+  } else {
+    console.log('✓ ALL GREEN');
+  }
+} catch (e) {
+  console.error('✗ 契约测试执行失败:', e.message, serverErr);
+  process.exitCode = 1;
+} finally {
+  server.kill();
+}
