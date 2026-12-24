@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * 契约测试用零依赖 HTTP 服务（仅供本地/CI 双模式回归，不用于生产）
- * 按 docs/04-API规格.md §2 暴露 REST 契约，数据来自 mock.js
+ * 按 docs/04-API规格.md §2 与 docs/11-售后工单四步诊断规格.md §4 暴露 REST 契约
  * 用法：node scripts/mock-http-server.mjs [port]
  */
 import fs from 'node:fs';
@@ -20,10 +20,21 @@ const ctx = vm.createContext({
   setTimeout: (fn) => { fn(); return 0; },
   console,
 });
-vm.runInContext(fs.readFileSync(path.join(ROOT, 'mock.js'), 'utf8') + '\n' + fs.readFileSync(path.join(ROOT, 'api.js'), 'utf8'), ctx, { filename: 'contract-fixture.js' });
+vm.runInContext(
+  fs.readFileSync(path.join(ROOT, 'mock.js'), 'utf8') + '\n' +
+  fs.readFileSync(path.join(ROOT, 'aftersales-data.js'), 'utf8') + '\n' +
+  fs.readFileSync(path.join(ROOT, 'api.js'), 'utf8'),
+  ctx,
+  { filename: 'contract-fixture.js' }
+);
 
 const routes = {
   'POST /api/diagnose': (body) => vm.runInContext(`diagnose(${JSON.stringify(body.query || '')})`, ctx),
+  'POST /api/aftersales/diagnose': (body) => vm.runInContext(
+    `aftersalesDiagnose(${JSON.stringify(body.phenomena || '')}, ${JSON.stringify({ category: body.category || '', workOrderType: body.workOrderType || '' })})`,
+    ctx
+  ),
+  'GET /api/aftersales/catalog': () => vm.runInContext('aftersalesCatalog()', ctx),
   'GET /api/documents': () => vm.runInContext('fetchDocuments()', ctx),
   'GET /api/cases': () => vm.runInContext('fetchCases()', ctx),
   'GET /api/modules': () => vm.runInContext('fetchModules()', ctx),

@@ -130,8 +130,8 @@ gate('html-link', (errs) => {
 });
 
 // ---------- 3. spec-diff ----------
-const EXPECTED_FUNCS = ['diagnose', 'fetchDocuments', 'fetchCases', 'fetchModules', 'fetchDataSources', 'fetchMetrics', 'fetchUsageStats'];
-const EXPECTED_NAV = ['diagnose', 'knowledge', 'modules', 'test', 'users'];
+const EXPECTED_FUNCS = ['diagnose', 'fetchDocuments', 'fetchCases', 'fetchModules', 'fetchDataSources', 'fetchMetrics', 'fetchUsageStats', 'aftersalesDiagnose', 'aftersalesCatalog'];
+const EXPECTED_NAV = ['diagnose', 'aftersales', 'knowledge', 'modules', 'test', 'users'];
 const EXPECTED_DB_KEYS = ['equipment', 'diagnoses', 'documents', 'cases', 'modules', 'dataSources', 'metrics', 'usageStats', 'iotSensors'];
 const EXPECTED_ROLES = ['admin', 'engineer', 'leader', 'planner', 'quality'];
 const EXPECTED_INTENTS = new Set([
@@ -168,8 +168,8 @@ gate('spec-diff', (errs) => {
   for (const r of EXPECTED_ROLES) {
     if (!new RegExp(`^  ${r}:`, 'm').test(rolesBlock)) errs.push(`mock.js: ROLE_MAP 缺少 ${r}（01 §2）`);
   }
-  // 页面冻结：只允许 Spec 定义的 8 个 HTML
-  const allowed = new Set(['index.html', 'knowledge.html', 'modules.html', 'test-cases.html', 'users.html', 'login.html', 'case-detail.html', 'doc-detail.html']);
+  // 页面冻结：只允许 Spec 定义的 9 个 HTML（含 SPEC-11 aftersales.html）
+  const allowed = new Set(['index.html', 'aftersales.html', 'knowledge.html', 'modules.html', 'test-cases.html', 'users.html', 'login.html', 'case-detail.html', 'doc-detail.html']);
   for (const f of HTML_FILES) {
     if (!allowed.has(f)) errs.push(`${f}: 未定义的页面，须先更新 Spec（08 §5.1）`);
   }
@@ -192,6 +192,29 @@ gate('data-sync', (errs) => {
   }
   if (/var CASES = \[/.test(read('test-cases.html'))) errs.push('test-cases.html: 用例不得硬编码，须引用 test-cases-data.js');
   if (/var docMap = \{/.test(read('index.html'))) errs.push('index.html: 来源映射不得硬编码，须引用 source-ref-map.js');
+  // SPEC-11 售后数据源校验
+  const as = JSON.parse(read('aftersales-cases.json'));
+  if (as.cases.length !== 6) errs.push(`aftersales-cases.json 正例应为 6 条，实际 ${as.cases.length}`);
+  if (as.edgeCases.length !== 2) errs.push(`aftersales-cases.json 边界用例应为 2 条，实际 ${as.edgeCases.length}`);
+  if (as.docs.length !== 6) errs.push(`aftersales-cases.json 来源文档应为 6 条，实际 ${as.docs.length}`);
+  const docIds = new Set(as.docs.map((d) => d.id));
+  for (const d of as.docs) if (!/^D1\d{2}$/.test(d.id)) errs.push(`售后文档 ID 非法 ${d.id}`);
+  for (const c of as.cases) {
+    if (!['VFD', 'ELV', 'PLC'].includes(c.category)) errs.push(`售后用例 ${c.id}: category 非法`);
+    if (!['WO', 'R-'].includes(c.workOrderType)) errs.push(`售后用例 ${c.id}: workOrderType 非法`);
+    if (c.candidates.length !== 3) errs.push(`售后用例 ${c.id}: 候选应为 3 条`);
+    const vt = new Set();
+    c.candidates.forEach((x, i) => {
+      if (x.rank !== i + 1 || !x.verify || !['power_on', 'disassemble'].includes(x.verifyType)) errs.push(`售后用例 ${c.id}: 候选 #${i + 1} 字段非法`);
+      if (!Number.isFinite(x.confidence) || x.confidence < 0 || x.confidence > 1) errs.push(`售后用例 ${c.id}: 置信度非法`);
+      vt.add(x.verifyType);
+    });
+    if (!vt.has('power_on') || !vt.has('disassemble')) errs.push(`售后用例 ${c.id}: 缺少两档验证方法`);
+    if (!c.sources.length || c.sources.some((s) => !docIds.has(s.docId))) errs.push(`售后用例 ${c.id}: 来源 docId 非法`);
+    if (!c.action || c.action.steps.length < 2 || !c.action.riskNote) errs.push(`售后用例 ${c.id}: 处置建议不完整`);
+  }
+  for (const e of as.edgeCases) if (e.general !== true) errs.push(`售后边界用例 ${e.id}: 必须标记 general=true`);
+  if (!/aftersales-data\.js/.test(read('aftersales.html'))) errs.push('aftersales.html: 须引用生成数据文件 aftersales-data.js');
 });
 
 // ---------- 5. 27 cases + mock/http 双模式回归 ----------
@@ -223,6 +246,11 @@ gate('cases', (errs) => {
     execFileSync(process.execPath, [path.join(ROOT, 'scripts/contract-test.mjs')], { cwd: ROOT, stdio: 'pipe' });
   } catch (e) {
     errs.push('双模式契约回归失败：\n' + (e.stdout || e.stderr || e.message).toString().trim());
+  }
+  try {
+    execFileSync(process.execPath, [path.join(ROOT, 'scripts/aftersales-ui-test.mjs')], { cwd: ROOT, stdio: 'pipe' });
+  } catch (e) {
+    errs.push('售后四步诊断页面状态机断言失败：\n' + (e.stdout || e.stderr || e.message).toString().trim());
   }
 });
 

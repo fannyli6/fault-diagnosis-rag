@@ -4,7 +4,7 @@
 
 ## 1. 现状契约（`api.js` 冻结）
 
-`api.js` 暴露 7 个全局异步函数，返回统一包装 `{ code: 0, data: ... }`：
+`api.js` 暴露 9 个全局异步函数（原 7 个 + SPEC-11 售后 2 个），返回统一包装 `{ code: 0, data: ... }`：
 
 | 函数 | 对应意图 | 返回 `data` | 当前实现 |
 |---|---|---|---|
@@ -15,6 +15,8 @@
 | `fetchDataSources()` | `GET /api/data-sources` | `DB.dataSources[]` | `delay(200)` |
 | `fetchMetrics()` | `GET /api/metrics` | `DB.metrics` | `delay(200)` |
 | `fetchUsageStats()` | `GET /api/usage-stats` | `DB.usageStats` | `delay(200)` |
+| `aftersalesDiagnose(phenomena, options)` | `POST /api/aftersales/diagnose` | 售后四步诊断结构（见 `11` §3） | `delay(500)` + 精确/关键词匹配，未命中 `general=true` |
+| `aftersalesCatalog()` | `GET /api/aftersales/catalog` | `{ categories, shortcuts, docs }` | `delay(150)`，UI 元数据只读 |
 
 > ✅ M1 已完成：`api.js` 已实现 mock/http 双模式（见 §4），页面仍只经 `api.js` 出口。
 > **未命中兜底统一（M1 修正）**：原 mock 兜底返回 `DB.diagnoses['设备故障']`，会伪装为知识库结论；现统一调用 `generalFallbackAnswer()`，与 §2.1 未命中硬规则一致，保证双模式回归字段一致。

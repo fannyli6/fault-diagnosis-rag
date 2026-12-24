@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * M1 双模式契约回归（Spec: docs/04 §5、docs/06 §2、docs/08 §2）
- * 对 27 条验证问题 + 7 个只读接口跑 mock / http 双模式字段深度一致性比对
+ * 对 27 条验证问题 + 7 个只读接口 + 8 条售后诊断用例跑 mock / http 双模式深度一致性比对
  * 用法：node scripts/contract-test.mjs
  */
 import fs from 'node:fs';
@@ -24,7 +24,13 @@ function loadMode(mode) {
     fetch: mode === 'http' ? globalThis.fetch : () => { throw new Error('mock 模式不得发起网络请求'); },
     console,
   });
-  vm.runInContext(fs.readFileSync(path.join(ROOT, 'mock.js'), 'utf8') + '\n' + fs.readFileSync(path.join(ROOT, 'api.js'), 'utf8'), ctx, { filename: `${mode}-fixture.js` });
+  vm.runInContext(
+    fs.readFileSync(path.join(ROOT, 'mock.js'), 'utf8') + '\n' +
+    fs.readFileSync(path.join(ROOT, 'aftersales-data.js'), 'utf8') + '\n' +
+    fs.readFileSync(path.join(ROOT, 'api.js'), 'utf8'),
+    ctx,
+    { filename: `${mode}-fixture.js` }
+  );
   return ctx;
 }
 
@@ -110,8 +116,48 @@ try {
   const notFound = await vm.runInContext(`apiRequest('GET', '/api/not-exist')`, httpCtx);
   if (notFound.code !== 404) errs.push(`未知路径应返回 404，实际 ${notFound.code}`);
 
+  // 5. SPEC-11 售后四步诊断双模式回归（6 正例 + 2 未命中）
+  const asData = JSON.parse(fs.readFileSync(path.join(ROOT, 'aftersales-cases.json'), 'utf8'));
+  const asAll = asData.cases.concat(asData.edgeCases);
+  const docIds = new Set(asData.docs.map((d) => d.id));
+  let asPositive = 0;
+  let asMiss = 0;
+  for (const item of asAll) {
+    const q = item.phenomena.join('；');
+    const opts = { category: item.category || '', workOrderType: item.workOrderType || '' };
+    const a = await vm.runInContext(`aftersalesDiagnose(${JSON.stringify(q)}, ${JSON.stringify(opts)})`, mockCtx);
+    const b = await vm.runInContext(`aftersalesDiagnose(${JSON.stringify(q)}, ${JSON.stringify(opts)})`, httpCtx);
+    assertSame(`售后用例 ${item.id}`, a, b);
+    if (a.code !== 0 || !a.data) { errs.push(`售后用例 ${item.id}: 契约响应结构不完整`); continue; }
+    const d = a.data;
+    if (d.general) {
+      asMiss++;
+      if (d.candidates.length !== 0 || d.action !== null) errs.push(`售后用例 ${item.id}: 未命中不得生成候选或处置`);
+      if (!d.note.includes('仅供参考')) errs.push(`售后用例 ${item.id}: 未命中文案不符`);
+      continue;
+    }
+    asPositive++;
+    if (!d.locatedPart || !d.locatedPartEvidence) errs.push(`售后用例 ${item.id}: 部件定位缺失`);
+    if (!Array.isArray(d.candidates) || d.candidates.length !== 3) errs.push(`售后用例 ${item.id}: 根因候选应为 3 条`);
+    else {
+      const types = new Set();
+      d.candidates.forEach((c, idx) => {
+        if (c.rank !== idx + 1) errs.push(`售后用例 ${item.id}: rank 不连续`);
+        if (!c.verify) errs.push(`售后用例 ${item.id}: 候选 #${c.rank} 缺少验证方法`);
+        if (!['power_on', 'disassemble'].includes(c.verifyType)) errs.push(`售后用例 ${item.id}: verifyType 非法`);
+        types.add(c.verifyType);
+      });
+      if (!types.has('power_on') || !types.has('disassemble')) errs.push(`售后用例 ${item.id}: 必须同时含上电目检与拆机量测两档`);
+    }
+    if (!d.sources || !d.sources.length || d.sources.some((s) => !docIds.has(s.docId))) errs.push(`售后用例 ${item.id}: 来源 docId 非法`);
+    if (!d.action || !Array.isArray(d.action.steps) || d.action.steps.length < 2) errs.push(`售后用例 ${item.id}: 处置步骤不足`);
+  }
+  const catMock = await vm.runInContext('aftersalesCatalog()', mockCtx);
+  const catHttp = await vm.runInContext('aftersalesCatalog()', httpCtx);
+  assertSame('售后目录 aftersalesCatalog', catMock, catHttp);
+
   console.log('\n=== 双模式契约回归 ===');
-  console.log(`用例: ${cases.length}/27 | 只读接口: ${getters.length}/7 | 未命中: 2/2 | 错误码: 5/5`);
+  console.log(`用例: ${cases.length}/27 | 只读接口: ${getters.length}/7 | 未命中: 2/2 | 错误码: 5/5 | 售后: ${asPositive}/6 正例 + ${asMiss}/2 未命中 + 目录`);
   if (errs.length) {
     console.log(`✗ FAIL (${errs.length})`);
     errs.forEach((e) => console.log('   - ' + e));
