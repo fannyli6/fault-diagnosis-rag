@@ -16,7 +16,8 @@
 | `fetchMetrics()` | `GET /api/metrics` | `DB.metrics` | `delay(200)` |
 | `fetchUsageStats()` | `GET /api/usage-stats` | `DB.usageStats` | `delay(200)` |
 
-> `api.js` 顶部注释已写明：`// TODO: replace mock returns with fetch() to real backend`。**本 Spec 把这条 TODO 正式纳入 P1 任务，禁止各页面绕过 `api.js` 直接 fetch。**
+> ✅ M1 已完成：`api.js` 已实现 mock/http 双模式（见 §4），页面仍只经 `api.js` 出口。
+> **未命中兜底统一（M1 修正）**：原 mock 兜底返回 `DB.diagnoses['设备故障']`，会伪装为知识库结论；现统一调用 `generalFallbackAnswer()`，与 §2.1 未命中硬规则一致，保证双模式回归字段一致。
 
 ## 2. 目标 REST 契约（P1/P2）
 
@@ -103,18 +104,21 @@ Base：`/api` ｜ Content-Type：`application/json` ｜ 鉴权头：`Authorizati
 | 429 | 429 | 限流 | 轻提示「稍后重试」 |
 | 500/503 | 500 | 服务不可用/模型网关故障 | 降级为「仅检索+人工」提示，**不白屏** |
 
-## 4. mock / http 切换机制
+## 4. mock / http 切换机制（M1 已实现）
 
-在 `api.js` 顶部增加唯一开关（P1 实现）：
+唯一开关在 `config.js`，**必须在 `api.js` 之前引入**（`index.html` / `knowledge.html` / `modules.html`）：
 ```js
-var API_MODE = window.__RAG_API_MODE__ || 'mock';   // 'mock' | 'http'
-var API_BASE = window.__RAG_API_BASE__ || '';        // 同域空串，跨域填网关地址
+window.__RAG_API_MODE__ = 'mock';   // 'mock' | 'http'
+window.__RAG_API_BASE__ = '';       // 同域空串，跨域填网关地址
 ```
-- `mock`：保持现状 `DB` 匹配，用于本地开发与 P0 演示站。
-- `http`：全部 7 个函数走 `fetch(API_BASE + path, {headers: authHeaders()})`，响应结构必须满足 §2，字段不符即抛契约错误并记录。
-- 部署时由 `config.js`（随镜像/站点注入，不入代码库）覆盖 `window.__RAG_API_MODE__`；**禁止在 HTML 中散落硬编码域名**。
+`api.js` 读取后暴露 `API_MODE`、`API_BASE`、`authHeaders()`、`apiRequest(method, path, body)`、`generalFallbackAnswer()`：
+- `mock`：保持 `DB` 精确匹配 + 关键词打分，兜底走 `generalFallbackAnswer()`；**mock 模式禁止发起网络请求**（契约测试注入抛错 `fetch` 验证）。
+- `http`：7 个函数全部走 `fetch(API_BASE + path, {headers: authHeaders()})`，响应必须 `{code:0, data}`；字段不符记 `window.__RAG_API_ERROR__={code:500,...}`。
+- 错误码映射（§3）：非 2xx 返回 `{code:status, data:null, error}` 并写 `window.__RAG_API_ERROR__`；网络异常返回 `503`。
+- 部署时替换 `config.js`（随镜像/ConfigMap 注入，不入密钥）；**禁止在 HTML 中散落硬编码域名**。
 
-## 5. 契约测试（Harness 必跑）
+## 5. 契约测试（M1 已实现，Harness 必跑）
 
-- 用 `test-cases.html` 的 27 条问题做契约回归：`mock` 与 `http` 两种模式下，响应字段集合、`intent.type` 枚举、`modules` 枚举、`answer` 四要素、`validation` 结构必须一致。
-- 任一字段缺失或类型变化 → CI 红灯，禁止合并。
+- `scripts/mock-http-server.mjs`：零依赖契约测试 HTTP 服务，按 §2 暴露 7 个接口 + `/api/__test_status?code=` 错误码探针，仅供本地/CI，不用于生产。
+- `scripts/contract-test.mjs`（`npm run contract:test`）：对 **27 条验证问题 + 7 个只读接口**跑 mock/http 双模式响应深度一致比对；校验 5 类诊断意图 + 4 类边界意图、未命中 `general=true`、5 个 HTTP 错误码映射。
+- 任一字段缺失或双模式不一致 → CI 红灯，禁止合并。
