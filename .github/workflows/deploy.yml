@@ -1,7 +1,9 @@
-name: Deploy to GitHub Pages
+name: Verify & Deploy to GitHub Pages
 
 on:
   push:
+    branches: [main]
+  pull_request:
     branches: [main]
   workflow_dispatch:
 
@@ -15,7 +17,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  check:
+    name: Harness Verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run Harness gates
+        run: npm run verify
+
   deploy:
+    needs: check
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -28,3 +43,9 @@ jobs:
           path: .
       - id: deployment
         uses: actions/deploy-pages@v4
+      - name: Public smoke check
+        run: |
+          curl --retry 5 --retry-delay 10 --retry-all-errors -fsS \
+            "https://fannyli6.github.io/fault-diagnosis-rag/index.html" | grep -q "智诊 RAG"
+          curl --retry 5 --retry-delay 10 --retry-all-errors -fsS \
+            "https://fannyli6.github.io/fault-diagnosis-rag/styles.css" | grep -q "app-shell"

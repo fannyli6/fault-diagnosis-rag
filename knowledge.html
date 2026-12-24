@@ -101,7 +101,7 @@ function renderDocs() {
   var docs = DB.documents;
   var indexed = docs.filter(function(d){return d.status==='indexed'}).length;
   var totalChunks = docs.reduce(function(s,d){return s+d.chunks},0);
-  
+
   var html = '<div class="stat-row">' +
     '<div class="stat-card blue fade-in"><div class="stat-icon">' + ICONS['file-text'] + '</div>' +
     '<div class="stat-value">' + docs.length + '</div><div class="stat-label">文档总数</div></div>' +
@@ -112,20 +112,20 @@ function renderDocs() {
     '<div class="stat-card purple fade-in"><div class="stat-icon">' + ICONS['git-branch'] + '</div>' +
     '<div class="stat-value">' + totalChunks + '</div><div class="stat-label">知识分片</div></div>' +
   '</div>';
-  
+
   html += '<div class="toolbar"><div class="toolbar-left">' +
     '<input type="text" class="input search-input" placeholder="搜索文档...">' +
     '<button class="filter-btn active">' + ICONS['filter'] + '<span>全部</span></button>' +
     '<button class="filter-btn"><span>手册/规程</span></button>' +
     '<button class="filter-btn"><span>SOP</span></button>' +
     '</div><button class="btn btn-primary">' + ICONS['plus'] + '<span>导入文档</span></button></div>';
-  
+
   html += '<div class="card"><div class="table-wrap"><table><thead><tr>' +
     '<th>文档名称</th><th>类型</th><th>页数</th><th>分片数</th><th>状态</th><th>更新时间</th><th style="width:100px">操作</th>' +
     '</tr></thead><tbody>';
   docs.forEach(function(d) {
     var stBadge = d.status === 'indexed' ? '<span class="badge green">已索引</span>' : '<span class="badge orange">待处理</span>';
-    var actionBtn = d.status === 'indexed' 
+    var actionBtn = d.status === 'indexed'
       ? '<span style="color:var(--primary);cursor:pointer;font-size:13px;font-weight:600" onclick="window.location.href=\'doc-detail.html?id=' + d.id + '\'">查看切分 ›</span>'
       : '<span style="color:var(--text-sub);font-size:13px">—</span>';
     html += '<tr style="cursor:pointer" onclick="window.location.href=\'doc-detail.html?id=' + d.id + '\'"><td><div style="display:flex;align-items:center;gap:8px"><div class="doc-icon" style="width:28px;height:28px">' + ICONS['file-text'] + '</div>' + d.title + '</div></td>' +
@@ -134,7 +134,7 @@ function renderDocs() {
       '<td onclick="event.stopPropagation()">' + actionBtn + '</td></tr>';
   });
   html += '</tbody></table></div></div>';
-  
+
   document.getElementById('tabContent').innerHTML = html;
 }
 
@@ -144,7 +144,7 @@ function renderCases() {
   var cases = DB.cases;
   var verified = cases.filter(function(c){return c.verified}).length;
   var unverified = cases.length - verified;
-  
+
   var html = '<div class="stat-row">' +
     '<div class="stat-card purple fade-in"><div class="stat-icon">' + ICONS['wrench'] + '</div>' +
     '<div class="stat-value">' + cases.length + '</div><div class="stat-label">案例总数</div></div>' +
@@ -155,18 +155,18 @@ function renderCases() {
     '<div class="stat-card blue fade-in"><div class="stat-icon">' + ICONS['clock'] + '</div>' +
     '<div class="stat-value">3.4h</div><div class="stat-label">平均处理时长</div></div>' +
   '</div>';
-  
+
   var filtered = cases;
   if (caseFilter === 'verified') filtered = cases.filter(function(c){return c.verified});
   else if (caseFilter === 'unverified') filtered = cases.filter(function(c){return !c.verified});
-  
+
   html += '<div class="toolbar"><div class="toolbar-left">' +
     '<input type="text" class="input search-input" placeholder="搜索案例..." oninput="filterCases(this.value)">' +
     '<button class="filter-btn ' + (caseFilter==='all'?'active':'') + '" onclick="setCaseFilter(\'all\')">' + ICONS['filter'] + '<span>全部</span><span style="margin-left:4px;font-size:11px;color:var(--text-sub)">' + cases.length + '</span></button>' +
     '<button class="filter-btn ' + (caseFilter==='verified'?'active':'') + '" onclick="setCaseFilter(\'verified\')">' + ICONS['check-circle'] + '<span>已验证</span><span style="margin-left:4px;font-size:11px;color:#059669">' + verified + '</span></button>' +
     '<button class="filter-btn ' + (caseFilter==='unverified'?'active':'') + '" onclick="setCaseFilter(\'unverified\')">' + ICONS['alert-triangle'] + '<span>未闭环</span><span style="margin-left:4px;font-size:11px;color:#c2410c">' + unverified + '</span></button>' +
     '</div><button class="btn btn-ghost">' + ICONS['refresh-cw'] + '<span>同步工单</span></button></div>';
-  
+
   html += '<div class="card"><div class="card-header"><h3>历史维修案例</h3><span style="font-size:13px;color:var(--text-sub)">显示 ' + filtered.length + ' 条</span></div>';
   filtered.forEach(function(c) {
     var simClass = c.similarity >= 85 ? 'high' : c.similarity >= 70 ? 'mid' : 'low';
@@ -183,7 +183,7 @@ function renderCases() {
     html += '<div style="text-align:center;padding:40px;color:var(--text-sub)">' + ICONS['search'] + '<div style="margin-top:8px;font-size:14px">没有符合条件的案例</div></div>';
   }
   html += '</div>';
-  
+
   document.getElementById('tabContent').innerHTML = html;
 }
 
@@ -198,7 +198,7 @@ function filterCases(keyword) {
   if (caseFilter === 'verified') filtered = cases.filter(function(c){return c.verified});
   else if (caseFilter === 'unverified') filtered = cases.filter(function(c){return !c.verified});
   else filtered = cases;
-  
+
   if (keyword) {
     var kw = keyword.toLowerCase();
     filtered = filtered.filter(function(c) {
@@ -208,11 +208,11 @@ function filterCases(keyword) {
              c.solution.toLowerCase().indexOf(kw) >= 0;
     });
   }
-  
+
   var list = document.querySelector('.card .case-row');
   var card = list ? list.parentElement : null;
   if (!card) return;
-  
+
   var html = '';
   filtered.forEach(function(c) {
     var simClass = c.similarity >= 85 ? 'high' : c.similarity >= 70 ? 'mid' : 'low';
@@ -228,10 +228,10 @@ function filterCases(keyword) {
   if (filtered.length === 0) {
     html = '<div style="text-align:center;padding:40px;color:var(--text-sub)">' + ICONS['search'] + '<div style="margin-top:8px;font-size:14px">没有符合条件的案例</div></div>';
   }
-  
+
   var countEl = card.querySelector('.card-header span');
   if (countEl) countEl.textContent = '显示 ' + filtered.length + ' 条';
-  
+
   var rows = card.querySelectorAll('.case-row, div[style*="text-align:center"]');
   rows.forEach(function(r){r.remove()});
   card.insertAdjacentHTML('beforeend', html);
@@ -239,7 +239,7 @@ function filterCases(keyword) {
 
 function renderSources() {
   var sources = DB.dataSources;
-  
+
   var html = '<div class="stat-row">' +
     '<div class="stat-card blue fade-in"><div class="stat-icon">' + ICONS['database'] + '</div>' +
     '<div class="stat-value">' + sources.length + '</div><div class="stat-label">数据源总数</div></div>' +
@@ -250,7 +250,7 @@ function renderSources() {
     '<div class="stat-card purple fade-in"><div class="stat-icon">' + ICONS['activity'] + '</div>' +
     '<div class="stat-value">实时</div><div class="stat-label">同步模式</div></div>' +
   '</div>';
-  
+
   html += '<div class="card"><div class="card-header"><h3>数据源连接状态</h3><button class="btn btn-ghost">' + ICONS['refresh-cw'] + '<span>刷新</span></button></div>';
   var typeIcons = { '文档': 'file-text', '数据库': 'database', '时序': 'activity', '案例': 'wrench' };
   sources.forEach(function(s) {
@@ -262,7 +262,7 @@ function renderSources() {
       '<div class="ds-status"><span class="ds-dot ' + stDot + '"></span><span class="ds-text">' + stText + '</span></div></div>';
   });
   html += '</div>';
-  
+
   document.getElementById('tabContent').innerHTML = html;
 }
 

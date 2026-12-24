@@ -103,7 +103,7 @@ function renderMetrics() {
     { key: 'caseMatch', name: '案例匹配准确率', val: m.caseMatch.value, target: m.caseMatch.target, trend: m.caseMatch.trend },
     { key: 'e2e', name: '端到端回答准确率', val: m.e2e.value, target: m.e2e.target, trend: m.e2e.trend },
   ];
-  
+
   var html = '<div class="metric-grid">';
   items.forEach(function(item, i) {
     var trendIcon = item.trend === 'up' ? ICONS['trending-up'] : '';
@@ -111,7 +111,7 @@ function renderMetrics() {
     var trendLabel = item.trend === 'up' ? '上升' : '持平';
     var barColor = item.val >= item.target ? 'var(--success)' : 'var(--warning)';
     var barWidth = Math.min(item.val, 100);
-    
+
     html += '<div class="metric-card fade-in">' +
       '<div class="m-head"><span class="m-name">' + item.name + '</span>' +
       '<span class="m-trend ' + trendClass + '">' + trendIcon + trendLabel + '</span></div>' +
@@ -121,7 +121,7 @@ function renderMetrics() {
     '</div>';
   });
   html += '</div>';
-  
+
   html += '<div class="card"><div class="card-header"><h3>意图分布统计（近 7 天）</h3></div>' +
     '<div class="card-body"><div class="intent-dist">';
   var intents = [
@@ -137,26 +137,26 @@ function renderMetrics() {
       '<span class="intent-pct">' + it.pct + '%</span></div>';
   });
   html += '</div></div></div>';
-  
+
   document.getElementById('tabContent').innerHTML = html;
 }
 
 function renderModules() {
   var mods = DB.modules;
   var typeIcons = { core: 'git-branch', retrieval: 'search', generation: 'zap' };
-  
+
   var html = '<div class="card"><div class="card-header"><h3>检索与生成模块</h3>' +
     '<button class="btn btn-ghost">' + ICONS['refresh-cw'] + '<span>健康检查</span></button></div>';
-  
+
   mods.forEach(function(mod) {
     var iconClass = mod.id === 'router' ? 'core' : mod.id === 'fusion' ? 'gen' : mod.id;
     var healthDot = mod.health === 'healthy' ? 'healthy' : 'degraded';
     var healthText = mod.health === 'healthy' ? '健康' : '降级';
-    
+
     html += '<div class="module-row"><div class="module-icon ' + iconClass + '">' + ICONS[typeIcons[mod.type]] + '</div>' +
       '<div class="module-info"><div class="m-title">' + mod.name + '</div>' +
       '<div class="m-desc">' + mod.desc + '</div></div>';
-    
+
     if (mod.sourceCount !== undefined) {
       html += '<div class="module-stats"><div class="module-stat"><div class="sv">' + mod.sourceCount + '</div><div class="sl">数据源</div></div>';
       if (mod.chunkCount !== undefined) html += '<div class="module-stat"><div class="sv">' + mod.chunkCount + '</div><div class="sl">分片</div></div>';
@@ -164,13 +164,13 @@ function renderModules() {
     } else {
       html += '<div class="module-stats"><div class="module-stat"><div class="sv">' + mod.accuracy + '%</div><div class="sl">准确率</div></div></div>';
     }
-    
+
     html += '<div class="module-health"><span class="health-dot ' + healthDot + '"></span><span class="health-text">' + healthText + '</span></div>' +
       '<div class="toggle ' + (mod.enabled ? 'on' : '') + '" onclick="this.classList.toggle(\'on\')"></div></div>';
   });
-  
+
   html += '</div>';
-  
+
   // Data source health
   var sources = DB.dataSources;
   html += '<div class="card" style="margin-top:16px"><div class="card-header"><h3>数据源健康状态</h3></div>';
@@ -184,7 +184,7 @@ function renderModules() {
       '<div class="module-health"><span class="health-dot ' + stDot + '"></span><span class="health-text">' + stText + '</span></div></div>';
   });
   html += '</div>';
-  
+
   document.getElementById('tabContent').innerHTML = html;
 }
 
@@ -192,7 +192,7 @@ function renderUsage() {
   var stats = DB.usageStats;
   var days = ['周一','周二','周三','周四','周五','周六','今日'];
   var maxVal = Math.max.apply(null, stats.weeklyTrend);
-  
+
   var html = '<div class="stat-row" style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:24px">' +
     '<div class="stat-card blue fade-in"><div class="stat-icon">' + ICONS['message-square'] + '</div>' +
     '<div class="stat-value">' + stats.todayQueries + '</div><div class="stat-label">今日查询</div></div>' +
@@ -203,7 +203,7 @@ function renderUsage() {
     '<div class="stat-card purple fade-in"><div class="stat-icon">' + ICONS['trending-up'] + '</div>' +
     '<div class="stat-value">' + stats.satisfaction + '%</div><div class="stat-label">满意度</div></div>' +
   '</div>';
-  
+
   html += '<div class="card"><div class="card-header"><h3>近 7 天查询趋势</h3></div>' +
     '<div class="card-body"><div class="usage-chart">';
   stats.weeklyTrend.forEach(function(val, i) {
@@ -214,7 +214,7 @@ function renderUsage() {
       '<span class="bar-label">' + days[i] + '</span></div>';
   });
   html += '</div></div></div>';
-  
+
   // Top equipment queries
   html += '<div class="card" style="margin-top:16px"><div class="card-header"><h3>设备查询排行</h3></div>' +
     '<div class="table-wrap"><table><thead><tr><th>设备</th><th>类型</th><th>查询次数</th><th>主要问题</th><th>解决率</th></tr></thead><tbody>';
@@ -231,7 +231,7 @@ function renderUsage() {
       '<td><span style="color:' + rateColor + ';font-weight:600">' + e.rate + '%</span></td></tr>';
   });
   html += '</tbody></table></div></div>';
-  
+
   document.getElementById('tabContent').innerHTML = html;
 }
 

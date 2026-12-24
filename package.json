@@ -1,0 +1,14 @@
+{
+  "name": "fault-diagnosis-rag",
+  "version": "1.0.0",
+  "private": true,
+  "description": "智诊 RAG — 离散制造业故障诊断原型系统（Harness 工具载体，无运行时依赖）",
+  "scripts": {
+    "verify": "node scripts/verify.mjs",
+    "check:format": "node scripts/verify.mjs",
+    "serve": "python3 -m http.server 4173"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

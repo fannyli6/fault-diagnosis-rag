@@ -588,7 +588,7 @@ var stepNames = ['故障处理', '效果跟踪', '班组长审核', '收录知�
 steps.forEach(function(s, i) {
   var cls = s.status;
   html += '<div class="step ' + cls + '" id="step-' + i + '">';
-  
+
   // Marker
   if (s.status === 'completed') {
     html += '<div class="step-marker">' + ICONS['check'] + '</div>';
@@ -599,19 +599,19 @@ steps.forEach(function(s, i) {
   } else {
     html += '<div class="step-marker">' + (i + 1) + '</div>';
   }
-  
+
   html += '<div class="step-content">';
   html += '<div class="step-title">' + stepNames[i] + '</div>';
   html += '<div class="step-meta">' + s.role + ' · ' + s.person;
   if (s.date && s.date !== '跟踪中') html += ' · ' + s.date;
   if (s.date === '跟踪中') html += ' · ' + s.date;
   html += '</div>';
-  
+
   // Step 1: completed - show brief
   if (i === 0 && s.status === 'completed') {
     html += '<div class="step-detail" style="color:var(--text-sub)">故障已处理，方案已执行。详见上方"处理过程"时间线。</div>';
   }
-  
+
   // Step 2: tracking
   if (i === 1) {
     if (s.status === 'completed' || s.status === 'current') {
@@ -621,7 +621,7 @@ steps.forEach(function(s, i) {
       html += '<div class="tp-bar"><div class="tp-fill" style="width:' + pct + '%"></div></div>';
       html += '<div class="tp-text">' + s.trackingDays + '/30 天 (' + pct + '%)</div>';
       html += '</div>';
-      
+
       // Tracking log
       if (s.trackingLog && s.trackingLog.length > 0) {
         html += '<div class="tracking-log"><table>';
@@ -633,12 +633,12 @@ steps.forEach(function(s, i) {
         });
         html += '</tbody></table></div>';
       }
-      
+
       // Summary (completed only)
       if (s.summary) {
         html += '<div class="step-detail" style="margin-top:8px;padding:10px;background:var(--bg);border-radius:var(--radius-sm);border:1px solid var(--border)"><strong>跟踪结论：</strong>' + s.summary + '</div>';
       }
-      
+
       // Action button (current only - submit tracking report)
       if (s.status === 'current' && s.trackingDays >= 30) {
         html += '<div class="step-actions" id="tracking-actions">';
@@ -649,7 +649,7 @@ steps.forEach(function(s, i) {
       }
     }
   }
-  
+
   // Step 3: review
   if (i === 2) {
     if (s.status === 'completed') {
@@ -674,7 +674,7 @@ steps.forEach(function(s, i) {
       html += '<div class="step-detail" style="color:var(--text-sub)">待效果跟踪完成后自动触发审核流程。</div>';
     }
   }
-  
+
   // Step 4: knowledge base
   if (i === 3) {
     if (s.status === 'completed') {
@@ -688,7 +688,7 @@ steps.forEach(function(s, i) {
       html += '<div class="step-detail" style="color:var(--text-sub)">审核通过后系统自动执行：生成结构化知识条目 → 向量化 → 入库供RAG检索。</div>';
     }
   }
-  
+
   html += '</div>'; // step-content
   html += '</div>'; // step
 });
