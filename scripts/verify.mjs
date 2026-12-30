@@ -130,7 +130,7 @@ gate('html-link', (errs) => {
 });
 
 // ---------- 3. spec-diff ----------
-const EXPECTED_FUNCS = ['diagnose', 'fetchDocuments', 'fetchCases', 'fetchModules', 'fetchDataSources', 'fetchMetrics', 'fetchUsageStats', 'aftersalesDiagnose', 'aftersalesCatalog'];
+const EXPECTED_FUNCS = ['diagnose', 'fetchDocuments', 'fetchCases', 'fetchModules', 'fetchDataSources', 'fetchMetrics', 'fetchUsageStats', 'aftersalesDiagnose', 'aftersalesCatalog', 'aftersalesConfirmCustom'];
 const EXPECTED_NAV = ['diagnose', 'aftersales', 'knowledge', 'modules', 'test', 'users'];
 const EXPECTED_DB_KEYS = ['equipment', 'diagnoses', 'documents', 'cases', 'modules', 'dataSources', 'metrics', 'usageStats', 'iotSensors'];
 const EXPECTED_ROLES = ['admin', 'engineer', 'leader', 'planner', 'quality'];
@@ -148,6 +148,13 @@ gate('spec-diff', (errs) => {
   }
   for (const sym of ['API_MODE', 'API_BASE', 'authHeaders', 'generalFallbackAnswer']) {
     if (!api.includes(sym)) errs.push(`api.js: 缺少双模式契约要素 ${sym}（04 §4）`);
+  }
+  for (const sym of ['aftersalesCustomResponse', '人工归因必须填写根因描述与现场验证依据', 'mode: \'manual\'']) {
+    if (!api.includes(sym)) errs.push(`api.js: 缺少人工归因契约要素 ${sym}（11 §4 / 12）`);
+  }
+  const asHtml = read('aftersales.html');
+  for (const sym of ['customTriggerHtml', 'confirmCustom', 'renderCustomCard', 'renderManualAction']) {
+    if (!asHtml.includes(sym)) errs.push(`aftersales.html: 缺少人工归因页面函数 ${sym}（12 §3）`);
   }
   for (const f of ['index.html', 'knowledge.html', 'modules.html']) {
     const c = read(f);
