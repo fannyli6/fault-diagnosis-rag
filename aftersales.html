@@ -77,6 +77,8 @@
 .cf-error{font-size:12px;color:#b91c1c;margin-bottom:8px;display:none}
 .cf-actions{display:flex;align-items:center;gap:10px;margin-top:12px}
 .manual-note{border-left:3px solid var(--warning);background:rgba(245,158,11,.07);padding:9px 12px;font-size:12px;color:#b45309;border-radius:0 var(--radius-sm) var(--radius-sm) 0;margin-bottom:12px}
+.archive-receipt{border:1px solid rgba(16,185,129,.3);background:rgba(16,185,129,.06);border-radius:var(--radius-sm);padding:9px 12px;margin-bottom:12px;font-size:12px;color:#047857}
+.archive-receipt a{color:var(--primary);font-weight:600;text-decoration:none;margin-left:6px}
 .modal-mask{position:fixed;inset:0;background:rgba(15,23,42,.45);display:none;align-items:center;justify-content:center;z-index:500}
 .modal-mask.show{display:flex}
 .modal{width:min(520px,92vw);background:var(--surface);border-radius:var(--radius-lg);box-shadow:var(--shadow-lg);padding:20px 22px}
@@ -111,6 +113,11 @@
             <button type="button" data-wo="WO" class="active">现场服务 WO</button>
             <button type="button" data-wo="R-">寄回维修 R-</button>
           </div>
+        </div>
+        <div class="field">
+          <label for="woNoInput">工单号（现场服务 WO / 寄回维修 R-）</label>
+          <input class="select" type="text" id="woNoInput" placeholder="自动生成，可按实际工单修改" oninput="AS.woAuto=false">
+          <div class="cf-hint">确认根因后按工单号归档；同号再次确认将更新原记录，不重复计数</div>
         </div>
         <div class="field">
           <label for="catSelect">设备类别</label>
@@ -150,7 +157,7 @@
 <script src="aftersales-data.js"></script>
 <script src="api.js"></script>
 <script>
-var AS = { step: 0, wo: 'WO', category: '', result: null, confirmedRank: null, catalog: null, custom: null, customOpen: false };
+var AS = { step: 0, wo: 'WO', category: '', result: null, confirmedRank: null, catalog: null, custom: null, customOpen: false, archive: null, woAuto: true };
 
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -267,11 +274,16 @@ function renderResult() {
   }
 
   // ④ 处置建议
-  if (AS.step >= 4) {
+    if (AS.step >= 4) {
     html += '<div class="as-block fade-in"><div class="as-block-head"><h3>④ 处置建议</h3>' +
       (AS.confirmedRank === 'custom'
         ? '<span class="badge badge-orange">人工归因分支 · 非知识库依据</span>'
         : '<span class="badge badge-green">对应根因 #' + AS.confirmedRank + '</span>') + '</div>';
+    if (AS.archive) {
+      html += '<div class="archive-receipt">已归档 · <strong>' + esc(AS.archive.workOrderNo) + '</strong>' +
+        (AS.archive.deduped ? '（同号已更新）' : '') + ' · 待分流' +
+        '<a href="records.html">查看记录</a><a href="feedback.html">质量反哺</a></div>';
+    }
     if (AS.confirmedRank == null) {
       html += '<div class="locked-box">请先按验证方法现场确认一条根因，再解锁处置建议。</div>';
     } else if (AS.confirmedRank === 'custom') {
@@ -325,6 +337,52 @@ function customTriggerHtml() {
   return html;
 }
 
+function defaultWoNo(wo) {
+  var d = new Date();
+  function pad(n) { return n < 10 ? '0' + n : String(n); }
+  var day = '' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate());
+  var prefix = (wo === 'R-' ? 'R-' : 'WO-') + day + '-';
+  var max = 0;
+  try {
+    recordRead().forEach(function (r) {
+      if (String(r.workOrderNo || '').indexOf(prefix) === 0) {
+        var n = parseInt(String(r.workOrderNo).slice(prefix.length), 10);
+        if (!isNaN(n) && n > max) max = n;
+      }
+    });
+  } catch (e) {}
+  return prefix + pad(max + 1);
+}
+
+async function archiveCurrentRecord(custom) {
+  var r = AS.result || {};
+  var wo = r.workOrderType || AS.wo || 'WO';
+  var noEl = document.getElementById('woNoInput');
+  var no = ((noEl && noEl.value) || '').trim() || defaultWoNo(wo);
+  if (noEl) noEl.value = no;
+  var cand = (r.candidates || []).filter(function (x) { return x.rank === AS.confirmedRank; })[0] || {};
+  var rc = custom && custom.rootCause ? custom.rootCause : {};
+  var payload = {
+    workOrderNo: no,
+    workOrderType: wo,
+    category: r.category || AS.category || '',
+    categoryLabel: r.categoryLabel || '',
+    phenomena: r.phenomena || [],
+    locatedPart: r.locatedPart || '',
+    confirmedRootCause: custom ? (rc.title || '') : (cand.title || ''),
+    confirmMode: custom ? 'custom' : 'kb',
+    confirmedRank: custom ? 'custom' : AS.confirmedRank,
+    verifyEvidence: custom ? (rc.verifyEvidence || '') : (cand.verify || ''),
+    verifyType: custom ? (rc.verifyType || 'power_on') : (cand.verifyType || 'power_on'),
+    engineer: (typeof getCurrentUser === 'function' && getCurrentUser().name) || '李工'
+  };
+  var resp = await window.createServiceRecord(payload);
+  if (resp && resp.code === 0) {
+    AS.archive = { workOrderNo: no, deduped: !!(resp.data && resp.data.deduped) };
+  }
+  return resp;
+}
+
 function toggleCustomForm() {
   AS.customOpen = !AS.customOpen;
   renderResult();
@@ -365,6 +423,8 @@ async function confirmCustom() {
   AS.step = 4;
   renderSteps();
   renderResult();
+  await archiveCurrentRecord(AS.custom);
+  renderResult();
 }
 
 function renderCustomCard(c) {
@@ -399,12 +459,14 @@ function renderManualAction(c) {
   return html;
 }
 
-function confirmRank(rank) {
+async function confirmRank(rank) {
   AS.confirmedRank = rank;
   AS.custom = null;
   AS.customOpen = false;
   AS.step = 4;
   renderSteps();
+  renderResult();
+  await archiveCurrentRecord(null);
   renderResult();
 }
 
@@ -413,6 +475,7 @@ function resetDiag() {
   AS.confirmedRank = null;
   AS.custom = null;
   AS.customOpen = false;
+  AS.archive = null;
   AS.step = 0;
   document.getElementById('phenomenaInput').value = '';
   renderSteps();
@@ -432,6 +495,7 @@ async function runFrom(phenomena, category, wo) {
   AS.confirmedRank = null;
   AS.custom = null;
   AS.customOpen = false;
+  AS.archive = null;
   AS.step = resp.data.general ? 1 : 3;
   renderSteps();
   renderResult();
@@ -444,6 +508,10 @@ function updateWoSeg() {
   document.getElementById('phenomenaInput').placeholder = AS.wo === 'R-'
     ? '例如：上电无显示，风扇不转（寄回维修 R-）'
     : '例如：上电报 Err23，电机抖动（现场服务 WO）';
+  if (AS.woAuto) {
+    var noEl = document.getElementById('woNoInput');
+    if (noEl) noEl.value = defaultWoNo(AS.wo);
+  }
 }
 
 function renderShortcuts() {

@@ -130,8 +130,8 @@ gate('html-link', (errs) => {
 });
 
 // ---------- 3. spec-diff ----------
-const EXPECTED_FUNCS = ['diagnose', 'fetchDocuments', 'fetchCases', 'fetchModules', 'fetchDataSources', 'fetchMetrics', 'fetchUsageStats', 'aftersalesDiagnose', 'aftersalesCatalog', 'aftersalesConfirmCustom'];
-const EXPECTED_NAV = ['diagnose', 'aftersales', 'knowledge', 'modules', 'test', 'users'];
+const EXPECTED_FUNCS = ['diagnose', 'fetchDocuments', 'fetchCases', 'fetchModules', 'fetchDataSources', 'fetchMetrics', 'fetchUsageStats', 'aftersalesDiagnose', 'aftersalesCatalog', 'aftersalesConfirmCustom', 'fetchServiceRecords', 'createServiceRecord', 'fetchFeedbackStats', 'updateFeedbackAction'];
+const EXPECTED_NAV = ['diagnose', 'aftersales', 'records', 'feedback', 'knowledge', 'modules', 'test', 'users'];
 const EXPECTED_DB_KEYS = ['equipment', 'diagnoses', 'documents', 'cases', 'modules', 'dataSources', 'metrics', 'usageStats', 'iotSensors'];
 const EXPECTED_ROLES = ['admin', 'engineer', 'leader', 'planner', 'quality'];
 const EXPECTED_INTENTS = new Set([
@@ -151,6 +151,17 @@ gate('spec-diff', (errs) => {
   }
   for (const sym of ['aftersalesCustomResponse', '人工归因必须填写根因描述与现场验证依据', 'mode: \'manual\'']) {
     if (!api.includes(sym)) errs.push(`api.js: 缺少人工归因契约要素 ${sym}（11 §4 / 12）`);
+  }
+  for (const sym of ['RECORD_STORAGE_KEY', 'FEEDBACK_TRANSITIONS', 'normalizeServiceRecord', 'aggregateFeedbackStats', 'applyFeedbackAction', 'kbBlindSpotRate', 'closureRate', 'repeatAlerts']) {
+    if (!api.includes(sym)) errs.push(`api.js: 缺少记录与反哺契约要素 ${sym}（12 §3）`);
+  }
+  for (const [f, syms] of [
+    ['records.html', ['fetchServiceRecords', '导出 CSV', '已归档工单']],
+    ['feedback.html', ['fetchFeedbackStats', 'updateFeedbackAction', '统计口径护栏', '质量工程师视角', '产品经理视角']],
+    ['aftersales.html', ['createServiceRecord', 'woNoInput', 'archiveCurrentRecord']],
+  ]) {
+    const c = read(f);
+    for (const s of syms) if (!c.includes(s)) errs.push(`${f}: 缺少 SPEC-13/14 要素 ${s}`);
   }
   const asHtml = read('aftersales.html');
   for (const sym of ['customTriggerHtml', 'confirmCustom', 'renderCustomCard', 'renderManualAction']) {
@@ -175,8 +186,8 @@ gate('spec-diff', (errs) => {
   for (const r of EXPECTED_ROLES) {
     if (!new RegExp(`^  ${r}:`, 'm').test(rolesBlock)) errs.push(`mock.js: ROLE_MAP 缺少 ${r}（01 §2）`);
   }
-  // 页面冻结：只允许 Spec 定义的 9 个 HTML（含 SPEC-11 aftersales.html）
-  const allowed = new Set(['index.html', 'aftersales.html', 'knowledge.html', 'modules.html', 'test-cases.html', 'users.html', 'login.html', 'case-detail.html', 'doc-detail.html']);
+  // 页面冻结：只允许 Spec 定义的 11 个 HTML（含 SPEC-11 aftersales.html、SPEC-13/14 records/feedback.html）
+  const allowed = new Set(['index.html', 'aftersales.html', 'records.html', 'feedback.html', 'knowledge.html', 'modules.html', 'test-cases.html', 'users.html', 'login.html', 'case-detail.html', 'doc-detail.html']);
   for (const f of HTML_FILES) {
     if (!allowed.has(f)) errs.push(`${f}: 未定义的页面，须先更新 Spec（08 §5.1）`);
   }
@@ -236,6 +247,20 @@ gate('data-sync', (errs) => {
     errs.push('aftersales.html: 缺少工单切换即时反馈与快捷样例过滤（11 §5.2）');
   }
   if (!/aftersales-data\.js/.test(read('aftersales.html'))) errs.push('aftersales.html: 须引用生成数据文件 aftersales-data.js');
+  // SPEC-13/14 诊断记录种子数据源校验
+  const seeds = JSON.parse(read('service-records-seed.json'));
+  if (seeds.length !== 8) errs.push(`service-records-seed.json 应含 8 条脱敏种子，实际 ${seeds.length}`);
+  const STATUSES = new Set(['待分流', '质量评审', '产品立项', '验证关闭']);
+  const seen = new Set();
+  for (const r of seeds) {
+    if (seen.has(r.workOrderNo)) errs.push(`种子工单号重复 ${r.workOrderNo}`);
+    seen.add(r.workOrderNo);
+    if (!/^(WO|R)-/.test(r.workOrderNo)) errs.push(`种子工单号格式非法 ${r.workOrderNo}`);
+    if (!['WO', 'R-'].includes(r.workOrderType) || !['VFD', 'ELV', 'PLC'].includes(r.category)) errs.push(`种子 ${r.workOrderNo}: 类型或类别非法`);
+    if (!['kb', 'custom'].includes(r.confirmMode) || !['power_on', 'disassemble'].includes(r.verifyType)) errs.push(`种子 ${r.workOrderNo}: 确认方式或验证档位非法`);
+    if (!r.confirmedRootCause || !r.verifyEvidence) errs.push(`种子 ${r.workOrderNo}: 缺少已确认根因或验证依据`);
+    if (!r.feedback || !STATUSES.has(r.feedback.status)) errs.push(`种子 ${r.workOrderNo}: 反哺状态非法`);
+  }
 });
 
 // ---------- 5. 27 cases + mock/http 双模式回归 ----------
@@ -272,6 +297,16 @@ gate('cases', (errs) => {
     execFileSync(process.execPath, [path.join(ROOT, 'scripts/aftersales-ui-test.mjs')], { cwd: ROOT, stdio: 'pipe' });
   } catch (e) {
     errs.push('售后四步诊断页面状态机断言失败：\n' + (e.stdout || e.stderr || e.message).toString().trim());
+  }
+  for (const [script, label] of [
+    ['records-ui-test.mjs', '诊断记录页面状态断言失败'],
+    ['feedback-ui-test.mjs', '质量与产品反哺页面状态断言失败'],
+  ]) {
+    try {
+      execFileSync(process.execPath, [path.join(ROOT, 'scripts', script)], { cwd: ROOT, stdio: 'pipe' });
+    } catch (e) {
+      errs.push(`${label}：\n` + (e.stdout || e.stderr || e.message).toString().trim());
+    }
   }
 });
 

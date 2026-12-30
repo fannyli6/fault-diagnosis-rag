@@ -612,6 +612,8 @@ const ROLE_MAP = {
 const NAV_ITEMS = [
   { key: 'diagnose', label: '故障诊断', href: 'index.html', icon: 'message-square' },
   { key: 'aftersales', label: '售后诊断', href: 'aftersales.html', icon: 'wrench' },
+  { key: 'records', label: '诊断记录', href: 'records.html', icon: 'history' },
+  { key: 'feedback', label: '质量反哺', href: 'feedback.html', icon: 'trending-up' },
   { key: 'knowledge', label: '知识库', href: 'knowledge.html', icon: 'database' },
   { key: 'modules', label: '模块管理', href: 'modules.html', icon: 'layout-grid' },
   { key: 'test', label: '验证问题集', href: 'test-cases.html', icon: 'check-square' },

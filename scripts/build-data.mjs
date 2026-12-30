@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 由 Spec 数据真理源（test-cases.json / source_ref_map.json / aftersales-cases.json）生成页面同步加载的 JS 数据文件
+ * 由 Spec 数据真理源（test-cases.json / source_ref_map.json / aftersales-cases.json / service-records-seed.json）生成页面同步加载的 JS 数据文件
  * 用法：node scripts/build-data.mjs [--check]
  * --check 只比对不写入（Harness 使用）
  */
@@ -16,6 +16,7 @@ const targets = [
   ['test-cases.json', 'test-cases-data.js', 'TEST_CASES'],
   ['source_ref_map.json', 'source-ref-map.js', 'SOURCE_REF_MAP'],
   ['aftersales-cases.json', 'aftersales-data.js', 'AFTERSALES_DATA'],
+  ['service-records-seed.json', 'service-records-data.js', 'SERVICE_RECORDS_SEED'],
 ];
 
 for (const [jsonName, jsName, globalName] of targets) {

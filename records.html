@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>智诊 RAG — 诊断记录</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+.rec-toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:16px}
+.rec-toolbar .select{width:auto;min-width:130px;padding:8px 10px;font-size:12px}
+.rec-toolbar .search-input{max-width:240px;padding:8px 10px;font-size:12px}
+.rec-toolbar .spacer{flex:1}
+.rec-table{width:100%;border-collapse:collapse;font-size:12px}
+.rec-table th{text-align:left;padding:10px 12px;background:var(--surface2);color:var(--text-sub);font-weight:600;border-bottom:1px solid var(--border);white-space:nowrap}
+.rec-table td{padding:11px 12px;border-bottom:1px solid var(--border);color:var(--text);vertical-align:top}
+.rec-table tr{cursor:pointer}
+.rec-table tbody tr:hover{background:var(--surface2)}
+.rec-table tbody tr.selected{background:rgba(59,130,246,.06)}
+.rec-no{font-family:var(--font-mono);font-weight:600;color:var(--primary);white-space:nowrap}
+.rec-clamp{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rec-detail{margin-top:18px}
+.rec-detail-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+@media(max-width:900px){.rec-detail-grid{grid-template-columns:1fr}}
+.rec-kv{border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px 12px;background:var(--surface2)}
+.rec-kv .k{font-size:11px;color:var(--text-sub);margin-bottom:4px}
+.rec-kv .v{font-size:13px;color:var(--text);line-height:1.5}
+.rec-timeline{border-left:2px solid var(--primary);padding-left:14px;margin-top:12px;font-size:12px;color:var(--text-sub)}
+</style>
+</head>
+<body data-page="records">
+<div class="app-shell">
+<aside class="app-nav" id="appNav"></aside>
+<div class="app-content">
+<header class="app-topbar">
+  <div class="breadcrumb">工作台 / <span>诊断记录</span></div>
+  <div class="topbar-actions"><span class="status-dot"></span><span class="status-text">演示态 · 工单级留存</span></div>
+</header>
+<main class="page-body">
+  <div class="as-intro">
+    <h1>售后诊断记录（工单级）</h1>
+    <p>每条记录以工单号（WO 现场服务 / R- 寄回维修）为主键，仅收纳已按验证方法现场确认根因的诊断结果；同号复测更新原记录，不重复计数。</p>
+  </div>
+
+  <div class="stat-row" id="recStats"></div>
+
+  <section class="card">
+    <div class="card-header"><h3>记录列表</h3><span class="badge badge-blue">SPEC-13</span></div>
+    <div class="card-body">
+      <div class="rec-toolbar">
+        <select class="select" id="fWo"><option value="">全部工单类型</option><option value="WO">现场服务 WO</option><option value="R-">寄回维修 R-</option></select>
+        <select class="select" id="fCat"><option value="">全部设备</option><option value="VFD">变频器</option><option value="ELV">电梯控制柜</option><option value="PLC">PLC</option></select>
+        <select class="select" id="fMode"><option value="">全部根因来源</option><option value="kb">知识库确认</option><option value="custom">人工归因</option></select>
+        <select class="select" id="fStatus"><option value="">全部反哺状态</option><option value="待分流">待分流</option><option value="质量评审">质量评审</option><option value="产品立项">产品立项</option><option value="验证关闭">验证关闭</option></select>
+        <input class="search-input" id="fKw" type="text" placeholder="搜索工单号 / 现象 / 根因">
+        <div class="spacer"></div>
+        <button class="btn btn-ghost" id="exportBtn" type="button">导出 CSV</button>
+        <button class="btn btn-ghost" id="resetBtn" type="button">重置演示数据</button>
+      </div>
+      <div style="overflow-x:auto">
+        <table class="rec-table">
+          <thead><tr>
+            <th>工单号</th><th>类型</th><th>设备</th><th>报修现象</th><th>部件定位</th><th>已确认根因</th><th>来源</th><th>验证档位</th><th>工程师 / 时间</th><th>反哺状态</th>
+          </tr></thead>
+          <tbody id="recRows"></tbody>
+        </table>
+      </div>
+      <div class="rec-detail" id="recDetail"></div>
+    </div>
+  </section>
+</main>
+</div>
+</div>
+
+<script src="mock.js"></script>
+<script src="config.js"></script>
+<script src="service-records-data.js"></script>
+<script src="api.js"></script>
+<script>
+var REC = { rows: [], selected: null };
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+  });
+}
+
+function statusBadge(s) {
+  var m = { '待分流': 'badge-gray', '质量评审': 'badge-orange', '产品立项': 'badge-purple', '验证关闭': 'badge-green' };
+  return '<span class="badge ' + (m[s] || 'badge-gray') + '">' + esc(s || '待分流') + '</span>';
+}
+
+function filters() {
+  return {
+    workOrderType: document.getElementById('fWo').value,
+    category: document.getElementById('fCat').value,
+    confirmMode: document.getElementById('fMode').value,
+    status: document.getElementById('fStatus').value,
+    keyword: document.getElementById('fKw').value
+  };
+}
+
+async function loadRecords() {
+  var allResp = await window.fetchServiceRecords();
+  var all = allResp.code === 0 ? allResp.data : [];
+  var resp = await window.fetchServiceRecords(filters());
+  REC.rows = resp.code === 0 ? resp.data : [];
+  renderStats(all);
+  renderRows();
+  if (REC.selected) renderDetail();
+}
+
+function renderStats(all) {
+  var custom = all.filter(function (r) { return r.confirmMode === 'custom'; }).length;
+  var pending = all.filter(function (r) { return !r.feedback || r.feedback.status === '待分流'; }).length;
+  document.getElementById('recStats').innerHTML =
+    '<div class="stat-card blue fade-in"><div class="stat-value">' + all.length + '</div><div class="stat-label">已归档工单</div></div>' +
+    '<div class="stat-card green fade-in"><div class="stat-value">' + (all.length - custom) + '</div><div class="stat-label">知识库确认</div></div>' +
+    '<div class="stat-card orange fade-in"><div class="stat-value">' + custom + '</div><div class="stat-label">人工归因 · 知识库盲区</div></div>' +
+    '<div class="stat-card purple fade-in"><div class="stat-value">' + pending + '</div><div class="stat-label">待分流反哺</div></div>';
+}
+
+function renderRows() {
+  var box = document.getElementById('recRows');
+  if (!REC.rows.length) {
+    box.innerHTML = '<tr><td colspan="10"><div class="empty-state">当前筛选下无诊断记录；在「售后诊断」页按验证方法确认根因后自动归档。</div></td></tr>';
+    return;
+  }
+  box.innerHTML = REC.rows.map(function (r) {
+    var cls = REC.selected === r.workOrderNo ? ' class="selected"' : '';
+    var vt = r.verifyType === 'disassemble' ? '拆机量测' : '上电 / 目检';
+    return '<tr' + cls + ' onclick="selectRow(\'' + esc(r.workOrderNo) + '\')">' +
+      '<td class="rec-no">' + esc(r.workOrderNo) + '</td>' +
+      '<td>' + esc(r.workOrderType === 'R-' ? '寄回维修 R-' : '现场服务 WO') + '</td>' +
+      '<td>' + esc(r.categoryLabel || r.category || '—') + '</td>' +
+      '<td class="rec-clamp" title="' + esc((r.phenomena || []).join('；')) + '">' + esc((r.phenomena || []).join('；')) + '</td>' +
+      '<td class="rec-clamp">' + esc(r.locatedPart) + '</td>' +
+      '<td class="rec-clamp">' + esc(r.confirmedRootCause) + '</td>' +
+      '<td>' + (r.confirmMode === 'custom' ? '<span class="badge badge-orange">人工归因</span>' : '<span class="badge badge-green">知识库 #' + esc(r.confirmedRank) + '</span>') + '</td>' +
+      '<td>' + esc(vt) + '</td>' +
+      '<td>' + esc(r.engineer) + '<br><span style="color:var(--text-sub);font-size:11px">' + esc(r.createdAt) + '</span></td>' +
+      '<td>' + statusBadge(r.feedback && r.feedback.status) + '</td></tr>';
+  }).join('');
+}
+
+function selectRow(no) {
+  REC.selected = no;
+  renderRows();
+  renderDetail();
+}
+
+function renderDetail() {
+  var r = REC.rows.filter(function (x) { return x.workOrderNo === REC.selected; })[0];
+  if (!r) { document.getElementById('recDetail').innerHTML = ''; return; }
+  var fb = r.feedback || {};
+  document.getElementById('recDetail').innerHTML =
+    '<div class="card"><div class="card-header"><h3>记录详情 · ' + esc(r.workOrderNo) + '</h3>' +
+    statusBadge(fb.status) + '</div><div class="card-body">' +
+    '<div class="rec-detail-grid">' +
+    kv('报修现象', (r.phenomena || []).join('；')) +
+    kv('部件定位', r.locatedPart) +
+    kv('已确认根因', r.confirmedRootCause) +
+    kv('现场验证依据', r.verifyEvidence) +
+    kv('确认方式 / 档位', (r.confirmMode === 'custom' ? '现场人工归因' : '知识库候选 #' + r.confirmedRank) + ' · ' + (r.verifyType === 'disassemble' ? '拆机量测' : '上电 / 目检')) +
+    kv('归档信息', (r.engineer || '李工') + ' · ' + (r.createdAt || '')) +
+    '</div>' +
+    '<div class="rec-timeline"><strong>反哺流转</strong><br>' +
+    '当前状态：' + esc(fb.status || '待分流') + ' · 责任人：' + esc(fb.owner || '待指派') +
+    ' · 动作：' + esc(fb.actionType || '待填写') + '<br>' +
+    (fb.note ? '备注：' + esc(fb.note) + ' · ' : '') + '更新于 ' + esc(fb.updatedAt || r.createdAt || '') +
+    '<br><a href="feedback.html" style="color:var(--primary);font-weight:600">前往质量与产品反哺看板 →</a></div>' +
+    '</div></div>';
+}
+
+function kv(k, v) {
+  return '<div class="rec-kv"><div class="k">' + esc(k) + '</div><div class="v">' + esc(v) + '</div></div>';
+}
+
+function exportCsv() {
+  var head = ['工单号','工单类型','设备类别','报修现象','部件定位','已确认根因','根因来源','验证依据','验证档位','工程师','归档时间','反哺状态','责任人','反哺动作'];
+  var lines = [head.join(',')];
+  REC.rows.forEach(function (r) {
+    var cells = [r.workOrderNo, r.workOrderType, r.categoryLabel || r.category, (r.phenomena || []).join('；'),
+      r.locatedPart, r.confirmedRootCause, r.confirmMode === 'custom' ? '人工归因' : '知识库',
+      r.verifyEvidence, r.verifyType === 'disassemble' ? '拆机量测' : '上电/目检',
+      r.engineer, r.createdAt, r.feedback && r.feedback.status, r.feedback && r.feedback.owner, r.feedback && r.feedback.actionType];
+    lines.push(cells.map(function (c) { return '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"'; }).join(','));
+  });
+  var blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'diagnosis-records.csv';
+  a.click();
+}
+
+async function resetDemoRecords() {
+  try { localStorage.removeItem('rag_service_records'); } catch (e) {}
+  REC.selected = null;
+  await loadRecords();
+}
+
+async function init() {
+  document.getElementById('appNav').innerHTML = renderNav('records');
+  ['fWo', 'fCat', 'fMode', 'fStatus', 'fKw'].forEach(function (id) {
+    var el = document.getElementById(id);
+    el.onchange = loadRecords;
+    if (id === 'fKw') el.oninput = loadRecords;
+  });
+  document.getElementById('exportBtn').onclick = exportCsv;
+  document.getElementById('resetBtn').onclick = resetDemoRecords;
+  var params = typeof URLSearchParams !== 'undefined' ? new URLSearchParams(location.search) : null;
+  if (params && params.get('wo')) REC.selected = params.get('wo');
+  await loadRecords();
+}
+init();
+</script>
+</body>
+</html>
