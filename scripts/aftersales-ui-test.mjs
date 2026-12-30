@@ -46,11 +46,16 @@ const document = {
   createElement() { return makeEl('dyn'); },
 };
 
+const ls = new Map();
 const ctx = vm.createContext({
   __RAG_API_MODE__: 'mock',
   __RAG_API_BASE__: '',
   document,
-  localStorage: { getItem: () => null },
+  localStorage: {
+    getItem: (k) => (ls.has(k) ? ls.get(k) : null),
+    setItem: (k, v) => ls.set(k, String(v)),
+    removeItem: (k) => ls.delete(k),
+  },
   setTimeout: (fn) => { fn(); return 0; },
   console,
 });
@@ -59,6 +64,7 @@ ctx.window = ctx;
 vm.runInContext(
   fs.readFileSync(path.join(ROOT, 'mock.js'), 'utf8') + '\n' +
   fs.readFileSync(path.join(ROOT, 'aftersales-data.js'), 'utf8') + '\n' +
+  fs.readFileSync(path.join(ROOT, 'service-records-data.js'), 'utf8') + '\n' +
   fs.readFileSync(path.join(ROOT, 'api.js'), 'utf8'),
   ctx,
   { filename: 'aftersales-ui-fixture.js' }
@@ -79,8 +85,16 @@ expect((result().match(/验证并确认/g) || []).length === 3, '根因分析应
 expect((result().match(/验证方法/g) || []).length === 3, '每条候选必须带验证方法');
 expect(!result().includes('处置步骤'), '未确认根因前不得输出处置建议');
 
+const savedRecords = () => JSON.parse(ls.get('rag_service_records') || '[]');
+const beforeConfirm = savedRecords().length;
 await vm.runInContext('confirmRank(2)', ctx);
+await new Promise((r) => setImmediate(r));
 expect(result().includes('处置步骤'), '确认后应展示处置建议');
+expect(result().includes('已归档 ·'), '④ 应显示工单归档回执');
+expect(savedRecords().length === beforeConfirm + 1, '确认根因后应新增一条工单记录');
+const archived = savedRecords().slice(-1)[0];
+expect(archived.confirmedRank === 2 && archived.confirmMode === 'kb' && !!archived.verifyEvidence, '归档记录应含已确认排名、来源与验证依据');
+expect(archived.feedback.status === '待分流', '归档记录反哺状态应初始为待分流');
 expect(result().includes('对应根因 #2'), '处置建议应对应已确认根因 #2');
 expect(result().includes('推荐备件'), '处置建议应含推荐备件');
 expect(result().includes('安全提示'), '处置建议应含安全提示');
@@ -142,11 +156,17 @@ expect(!step4Html().includes('处置步骤') && !step4Html().includes('推荐备
 expect(!step4Html().includes('src-link'), '人工归因处置分支不得冒充知识库来源标签');
 expect(!result().includes('验证并确认') && !result().includes('conf-bar'), '人工归因卡片不应出现候选确认按钮与置信度条');
 expect(result().includes('仅可参考候选 #1'), '选择参考候选应给出差异提示');
+const manualRec = savedRecords().filter((r) => r.confirmMode === 'custom' && r.confirmedRootCause.indexOf('门机编码器线缆压伤') > -1)[0];
+expect(!!manualRec && manualRec.verifyType === 'disassemble' && !!manualRec.verifyEvidence && manualRec.feedback.status === '待分流', '人工归因应归档含验证依据的独立工单记录');
 
 await vm.runInContext('jumpStep(3)', ctx);
 expect((result().match(/已现场确认/g) || []).length === 1, '回看根因只显示人工归因卡片');
 await vm.runInContext('resetDiag()', ctx);
 expect(vm.runInContext('AS.custom', ctx) === null && vm.runInContext('AS.confirmedRank', ctx) === null, '重新诊断应清空人工归因状态');
+const beforeMiss = savedRecords().length;
+await vm.runInContext('runFrom("zzqx-9999-nomatch", "VFD", "WO")', ctx);
+expect(result().includes('未检索到知识库依据'), '未命中应显示统一兜底');
+expect(savedRecords().length === beforeMiss, '未命中兜底不得归档诊断记录');
 
 console.log('\n=== 售后四步诊断页面状态机（含人工归因） ===');
 if (errs.length) {

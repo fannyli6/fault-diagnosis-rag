@@ -17,9 +17,15 @@ const errs = [];
 
 function loadMode(mode) {
   const w = { __RAG_API_MODE__: mode, __RAG_API_BASE__: mode === 'http' ? BASE : '' };
+  const ls = new Map();
   const ctx = vm.createContext({
     window: w,
-    localStorage: { getItem: () => null },
+    localStorage: {
+      getItem: (k) => (ls.has(k) ? ls.get(k) : null),
+      setItem: (k, v) => ls.set(k, String(v)),
+      removeItem: (k) => ls.delete(k),
+      clear: () => ls.clear(),
+    },
     setTimeout: (fn) => { fn(); return 0; },
     fetch: mode === 'http' ? globalThis.fetch : () => { throw new Error('mock 模式不得发起网络请求'); },
     console,
@@ -27,6 +33,7 @@ function loadMode(mode) {
   vm.runInContext(
     fs.readFileSync(path.join(ROOT, 'mock.js'), 'utf8') + '\n' +
     fs.readFileSync(path.join(ROOT, 'aftersales-data.js'), 'utf8') + '\n' +
+    fs.readFileSync(path.join(ROOT, 'service-records-data.js'), 'utf8') + '\n' +
     fs.readFileSync(path.join(ROOT, 'api.js'), 'utf8'),
     ctx,
     { filename: `${mode}-fixture.js` }
@@ -193,8 +200,90 @@ try {
     if (a.code !== 400 || a.data !== null) errs.push(`人工归因必填校验: 缺根因或验证依据应返回 400`);
   }
 
+  // 7. SPEC-13/14 记录留存、统计口径与反哺状态机双模式回归
+  const resetBoth = async () => {
+    await vm.runInContext('localStorage.clear()', mockCtx);
+    await vm.runInContext(`apiRequest('POST', '/api/__test/reset-records')`, httpCtx);
+  };
+  await resetBoth();
+  const recMock = await vm.runInContext('fetchServiceRecords()', mockCtx);
+  const recHttp = await vm.runInContext('fetchServiceRecords()', httpCtx);
+  assertSame('诊断记录种子 fetchServiceRecords', recMock, recHttp);
+  if (recMock.data.length !== 8) errs.push(`诊断记录种子应为 8 条，实际 ${recMock.data.length}`);
+
+  const stMock = await vm.runInContext('fetchFeedbackStats()', mockCtx);
+  const stHttp = await vm.runInContext('fetchFeedbackStats()', httpCtx);
+  assertSame('反馈统计 fetchFeedbackStats', stMock, stHttp);
+  const st = stMock.data;
+  if (st.total !== 8 || st.customCount !== 2 || st.kbBlindSpotRate !== 0.25) errs.push('反馈统计口径错误：total/customCount/kbBlindSpotRate');
+  if (st.closureRate !== 0.125) errs.push(`反馈统计闭环率应为 0.125，实际 ${st.closureRate}`);
+  if (!st.repeatAlerts.some((a) => a.key === '编码器线缆端子松脱或屏蔽接地不良' && a.count === 2)) errs.push('重复故障告警应命中同根因 ≥2 次');
+  if (Object.values(st.feedbackStatusCount).reduce((a, b) => a + b, 0) !== 8) errs.push('反哺状态计数之和应等于 total');
+
+  for (const bad of [
+    { workOrderNo: '', workOrderType: 'WO', confirmedRootCause: '根因', verifyEvidence: '依据' },
+    { workOrderNo: 'WO-20261230-900', workOrderType: 'WO', confirmedRootCause: '根因', verifyEvidence: '' },
+    { workOrderNo: 'WO-20261230-900', workOrderType: 'XX', confirmedRootCause: '根因', verifyEvidence: '依据' }
+  ]) {
+    const a = await vm.runInContext(`createServiceRecord(${JSON.stringify(bad)})`, mockCtx);
+    const b = await vm.runInContext(`createServiceRecord(${JSON.stringify(bad)})`, httpCtx);
+    assertSame(`记录必填校验 ${bad.workOrderNo || '空工单号'}`, a, b);
+    if (a.code !== 400 || a.data !== null) errs.push(`记录必填校验应返回 400：${JSON.stringify(bad)}`);
+  }
+
+  const newRec = {
+    workOrderNo: 'WO-20261230-900', workOrderType: 'WO', category: 'VFD', categoryLabel: '变频器',
+    phenomena: ['上电报 Err23，电机抖动'], locatedPart: '编码器反馈回路',
+    confirmedRootCause: '现场新增归因测试', confirmMode: 'kb', confirmedRank: 1,
+    verifyEvidence: '上电点动验证', verifyType: 'power_on', engineer: '李工', _now: '2026-12-30 20:00'
+  };
+  const c1m = await vm.runInContext(`createServiceRecord(${JSON.stringify(newRec)})`, mockCtx);
+  const c1h = await vm.runInContext(`createServiceRecord(${JSON.stringify(newRec)})`, httpCtx);
+  assertSame('新增诊断记录', c1m, c1h);
+  if (c1m.code !== 0 || c1m.data.deduped !== false) errs.push('新增记录应返回 deduped=false');
+  const stAfterNew = await vm.runInContext('fetchFeedbackStats()', mockCtx);
+  if (stAfterNew.data.total !== 9) errs.push(`新增后统计总数应为 9，实际 ${stAfterNew.data.total}`);
+
+  const dup = Object.assign({}, newRec, { confirmedRootCause: '同号复测更新后的根因' });
+  const c2m = await vm.runInContext(`createServiceRecord(${JSON.stringify(dup)})`, mockCtx);
+  const c2h = await vm.runInContext(`createServiceRecord(${JSON.stringify(dup)})`, httpCtx);
+  assertSame('同工单号 upsert 去重', c2m, c2h);
+  if (c2m.code !== 0 || c2m.data.deduped !== true) errs.push('同工单号再次确认应返回 deduped=true');
+  const stAfterDup = await vm.runInContext('fetchFeedbackStats()', mockCtx);
+  if (stAfterDup.data.total !== 9) errs.push('同工单号去重后统计总数不应增加');
+
+  const filteredM = await vm.runInContext(`fetchServiceRecords(${JSON.stringify({ workOrderType: 'R-', confirmMode: 'custom' })})`, mockCtx);
+  const filteredH = await vm.runInContext(`fetchServiceRecords(${JSON.stringify({ workOrderType: 'R-', confirmMode: 'custom' })})`, httpCtx);
+  assertSame('记录筛选 fetchServiceRecords(filters)', filteredM, filteredH);
+
+  for (const badAct of [
+    { workOrderNo: 'WO-20261230-900', status: '质量评审', owner: '' },
+    { workOrderNo: 'WO-20261230-900', status: '待分流', owner: '周工' },
+    { workOrderNo: 'WO-NOT-EXIST', status: '质量评审', owner: '周工' }
+  ]) {
+    const a = await vm.runInContext(`updateFeedbackAction(${JSON.stringify(badAct.workOrderNo)}, ${JSON.stringify(badAct)})`, mockCtx);
+    const b = await vm.runInContext(`updateFeedbackAction(${JSON.stringify(badAct.workOrderNo)}, ${JSON.stringify(badAct)})`, httpCtx);
+    assertSame(`反哺非法流转 ${badAct.status || '空状态'}`, a, b);
+    if (a.code === 0 || a.data !== null) errs.push(`反哺非法流转应返回错误：${JSON.stringify(badAct)}`);
+  }
+  for (const step of [
+    { status: '质量评审', owner: '周工', actionType: '批次排查', note: '抽检端子' },
+    { status: '产品立项', owner: '赵工', actionType: '设计变更', note: 'ECN 评审' },
+    { status: '验证关闭', owner: '赵工', actionType: '验证闭环', note: '连续 20 台无复现' }
+  ]) {
+    const a = await vm.runInContext(`updateFeedbackAction('WO-20261230-900', ${JSON.stringify(Object.assign({ _now: '2026-12-30 20:10' }, step))})`, mockCtx);
+    const b = await vm.runInContext(`updateFeedbackAction('WO-20261230-900', ${JSON.stringify(Object.assign({ _now: '2026-12-30 20:10' }, step))})`, httpCtx);
+    assertSame(`反哺流转 ${step.status}`, a, b);
+    if (a.code !== 0 || a.data.feedback.status !== step.status) errs.push(`反哺流转 ${step.status} 失败`);
+  }
+  const finalStatsM = await vm.runInContext('fetchFeedbackStats()', mockCtx);
+  const finalStatsH = await vm.runInContext('fetchFeedbackStats()', httpCtx);
+  assertSame('反哺闭环后统计', finalStatsM, finalStatsH);
+  if (finalStatsM.data.feedbackStatusCount['验证关闭'] !== 2) errs.push('闭环后验证关闭数应为 2');
+  await resetBoth();
+
   console.log('\n=== 双模式契约回归 ===');
-  console.log(`用例: ${cases.length}/27 | 只读接口: ${getters.length}/7 | 未命中: 2/2 | 错误码: 5/5 | 售后: ${asPositive}/${asData.cases.length} 正例 + ${asMiss}/${asData.edgeCases.length} 未命中 + 目录 | 人工归因: ${customCases.length}/2 正例 + 2/2 必填校验`);
+  console.log(`用例: ${cases.length}/27 | 只读接口: ${getters.length}/7 | 未命中: 2/2 | 错误码: 5/5 | 售后: ${asPositive}/${asData.cases.length} 正例 + ${asMiss}/${asData.edgeCases.length} 未命中 + 目录 | 人工归因: ${customCases.length}/2 正例 + 2/2 必填校验 | 记录与反哺: 4 接口 + upsert去重 + 400校验 + 状态机`);
   if (errs.length) {
     console.log(`✗ FAIL (${errs.length})`);
     errs.forEach((e) => console.log('   - ' + e));

@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>智诊 RAG — 质量与产品反哺</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+.fb-guard{border:1px solid rgba(59,130,246,.25);background:rgba(59,130,246,.05);border-radius:var(--radius-md);padding:12px 16px;margin-bottom:18px;font-size:12px;color:var(--text-sub);line-height:1.6}
+.fb-guard strong{color:var(--text)}
+.fb-tabs{display:flex;gap:8px;margin-bottom:18px}
+.fb-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;margin-bottom:16px}
+@media(max-width:1000px){.fb-grid{grid-template-columns:1fr}}
+.bar-row{display:flex;align-items:center;gap:10px;margin-bottom:10px;font-size:12px}
+.bar-name{width:170px;flex-shrink:0;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar-track{flex:1;height:8px;border-radius:4px;background:var(--surface2);overflow:hidden}
+.bar-fill{height:100%;border-radius:4px;background:var(--primary)}
+.bar-val{width:74px;text-align:right;font-family:var(--font-mono);color:var(--text-sub);flex-shrink:0}
+.alert-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid rgba(245,158,11,.3);background:rgba(245,158,11,.06);border-radius:var(--radius-sm);margin-bottom:8px;font-size:12px}
+.fb-board{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
+@media(max-width:900px){.fb-board{grid-template-columns:repeat(2,1fr)}}
+.board-col{border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface2);padding:10px}
+.board-col h4{font-size:12px;margin:0 0 8px;color:var(--text-sub)}
+.board-col .cnt{font-family:var(--font-mono);float:right}
+.board-item{border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);padding:9px 10px;margin-bottom:8px;font-size:12px}
+.board-item .bi-no{font-family:var(--font-mono);font-weight:600;color:var(--primary)}
+.board-item .bi-rc{margin:4px 0;color:var(--text);line-height:1.4}
+.board-item .bi-meta{font-size:11px;color:var(--text-sub)}
+.fb-form{margin-top:10px;padding:10px;border:1px solid var(--primary);border-radius:var(--radius-sm);background:rgba(59,130,246,.04)}
+.fb-form-row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.fb-form input,.fb-form select{flex:1;min-width:120px;padding:7px 9px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);color:var(--text);font-size:12px;font-family:inherit}
+.fb-err{font-size:12px;color:#b91c1c;margin-bottom:8px;display:none}
+.fb-toast{font-size:12px;color:#047857;margin-bottom:12px;display:none}
+</style>
+</head>
+<body data-page="feedback">
+<div class="app-shell">
+<aside class="app-nav" id="appNav"></aside>
+<div class="app-content">
+<header class="app-topbar">
+  <div class="breadcrumb">工作台 / <span>质量与产品反哺</span></div>
+  <div class="topbar-actions"><span class="status-dot"></span><span class="status-text">演示态 · 双视角闭环</span></div>
+</header>
+<main class="page-body">
+  <div class="as-intro">
+    <h1>售后诊断统计与研发反哺</h1>
+    <p>把已确认的工单根因聚合为质量改进与产品设计的输入，状态流转到验证关闭形成闭环。</p>
+  </div>
+
+  <div class="fb-guard">
+    <strong>统计口径护栏：</strong>仅统计已按验证方法现场确认根因的工单；未确认、意图模糊与未命中兜底不入库、不进质量看板；人工归因单列为「知识库盲区」，不混入知识库命中结论。所有占比分母均为已归档工单总数。
+  </div>
+
+  <div class="fb-tabs">
+    <button class="btn btn-primary" id="tabQuality" type="button">质量工程师视角</button>
+    <button class="btn btn-ghost" id="tabProduct" type="button">产品经理视角</button>
+  </div>
+
+  <div class="stat-row" id="fbStats"></div>
+  <div class="fb-toast" id="fbToast"></div>
+  <div id="fbView"></div>
+
+  <section class="card" style="margin-top:16px">
+    <div class="card-header"><h3>反哺动作闭环看板</h3><span class="badge badge-blue">SPEC-14</span></div>
+    <div class="card-body">
+      <div class="fb-board" id="fbBoard"></div>
+      <div id="fbActions"></div>
+    </div>
+  </section>
+</main>
+</div>
+</div>
+
+<script src="mock.js"></script>
+<script src="config.js"></script>
+<script src="service-records-data.js"></script>
+<script src="api.js"></script>
+<script>
+var FB = { perspective: 'quality', stats: null, records: [], formWo: null };
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+  });
+}
+
+var NEXT_STATUS = {
+  '待分流': ['质量评审', '产品立项', '验证关闭'],
+  '质量评审': ['产品立项', '验证关闭'],
+  '产品立项': ['验证关闭'],
+  '验证关闭': []
+};
+
+function pct(r) { return (Number(r || 0) * 100).toFixed(1) + '%'; }
+
+function statusBadge(s) {
+  var m = { '待分流': 'badge-gray', '质量评审': 'badge-orange', '产品立项': 'badge-purple', '验证关闭': 'badge-green' };
+  return '<span class="badge ' + (m[s] || 'badge-gray') + '">' + esc(s || '待分流') + '</span>';
+}
+
+function barList(items) {
+  if (!items || !items.length) return '<div class="empty-state">暂无已确认数据</div>';
+  var max = items[0].count || 1;
+  return items.map(function (x) {
+    var w = Math.round((x.count / max) * 100);
+    return '<div class="bar-row"><div class="bar-name" title="' + esc(x.name) + '">' + esc(x.name) + '</div>' +
+      '<div class="bar-track"><div class="bar-fill" style="width:' + w + '%"></div></div>' +
+      '<div class="bar-val">' + x.count + ' 单 · ' + pct(x.ratio) + '</div></div>';
+  }).join('');
+}
+
+function card(title, body, badge) {
+  return '<div class="card"><div class="card-header"><h3>' + esc(title) + '</h3>' +
+    (badge ? '<span class="badge badge-gray">' + esc(badge) + '</span>' : '') +
+    '</div><div class="card-body">' + body + '</div></div>';
+}
+
+function renderStats() {
+  var s = FB.stats || {};
+  document.getElementById('fbStats').innerHTML =
+    '<div class="stat-card blue fade-in"><div class="stat-value">' + (s.total || 0) + '</div><div class="stat-label">已确认工单</div></div>' +
+    '<div class="stat-card orange fade-in"><div class="stat-value">' + pct(s.kbBlindSpotRate) + '</div><div class="stat-label">知识库盲区率（人工归因）</div></div>' +
+    '<div class="stat-card purple fade-in"><div class="stat-value">' + pct(s.disassembleRate) + '</div><div class="stat-label">拆机量测占比（诊断成本）</div></div>' +
+    '<div class="stat-card green fade-in"><div class="stat-value">' + pct(s.closureRate) + '</div><div class="stat-label">反哺闭环率</div></div>';
+}
+
+function renderView() {
+  var s = FB.stats || {};
+  var html = '';
+  if (FB.perspective === 'quality') {
+    html += '<div class="fb-grid">' +
+      card('根因 Top N', barList(s.rootCauseTop), '质量改进输入') +
+      card('部件失效率 Top N', barList(s.partTop), '按已确认工单') +
+      '</div>';
+    html += '<div class="fb-grid">' +
+      card('设备类别 × 部件分布', (s.categoryPartMatrix || []).length
+        ? '<table class="rec-table"><thead><tr><th>类别</th><th>部件</th><th>工单数</th></tr></thead><tbody>' +
+          s.categoryPartMatrix.slice(0, 8).map(function (m) {
+            return '<tr><td>' + esc(m.category) + '</td><td>' + esc(m.part) + '</td><td>' + m.count + '</td></tr>';
+          }).join('') + '</tbody></table>' : '<div class="empty-state">暂无数据</div>', '定位高发部件') +
+      card('重复故障告警（同根因 ≥2 次）', (s.repeatAlerts || []).length
+        ? s.repeatAlerts.map(function (a) {
+            return '<div class="alert-row"><div><strong>' + esc(a.key) + '</strong><br><span style="color:var(--text-sub)">涉及类别：' + esc((a.categories || []).join(' / ')) + '</span></div>' +
+              '<span class="badge badge-orange">' + a.count + ' 次</span></div>';
+          }).join('') : '<div class="empty-state">暂无重复根因</div>', '触发批次排查 / 8D') +
+      '</div>';
+    html += card('工单类型与诊断成本', '<div class="bar-row"><div class="bar-name">现场服务 WO</div><div class="bar-track"><div class="bar-fill" style="width:' +
+      ((s.total ? s.woCount / s.total : 0) * 100).toFixed(0) + '%"></div></div><div class="bar-val">' + (s.woCount || 0) + ' 单 · ' + pct(s.total ? s.woCount / s.total : 0) + '</div></div>' +
+      '<div class="bar-row"><div class="bar-name">寄回维修 R-</div><div class="bar-track"><div class="bar-fill" style="width:' +
+      ((s.total ? s.rCount / s.total : 0) * 100).toFixed(0) + '%"></div></div><div class="bar-val">' + (s.rCount || 0) + ' 单 · ' + pct(s.total ? s.rCount / s.total : 0) + '</div></div>' +
+      '<div class="fb-guard" style="margin:10px 0 0">拆机量测占比 ' + pct(s.disassembleRate) + '，上电/目检可确认占比 ' + pct(1 - (s.disassembleRate || 0)) +
+      '；占比越高说明现场诊断成本越高，可优先补强上电自检步骤与手册。</div>', '服务模式分析');
+  } else {
+    html += '<div class="fb-grid">' +
+      card('高频报修现象 Top N → 设计/工艺改进候选', barList(s.phenomenaTop), '产品改进输入') +
+      card('高频故障部件 Top N', barList(s.partTop), '备件与结构设计') +
+      '</div>';
+    var blind = FB.records.filter(function (r) { return r.confirmMode === 'custom'; });
+    html += card('知识库盲区清单（人工归因）', blind.length
+      ? '<table class="rec-table"><thead><tr><th>工单号</th><th>类别</th><th>部件</th><th>现场补充根因</th><th>验证档位</th></tr></thead><tbody>' +
+        blind.map(function (r) {
+          return '<tr><td class="rec-no">' + esc(r.workOrderNo) + '</td><td>' + esc(r.categoryLabel || r.category) + '</td><td>' + esc(r.locatedPart) +
+            '</td><td>' + esc(r.confirmedRootCause) + '</td><td>' + (r.verifyType === 'disassemble' ? '拆机量测' : '上电 / 目检') + '</td></tr>';
+        }).join('') + '</tbody></table>' : '<div class="empty-state">暂无人工归因记录</div>',
+      blind.length + ' 条待回流案例库');
+  }
+  document.getElementById('fbView').innerHTML = html;
+  document.getElementById('tabQuality').className = FB.perspective === 'quality' ? 'btn btn-primary' : 'btn btn-ghost';
+  document.getElementById('tabProduct').className = FB.perspective === 'product' ? 'btn btn-primary' : 'btn btn-ghost';
+}
+
+function renderBoard() {
+  var statuses = ['待分流', '质量评审', '产品立项', '验证关闭'];
+  document.getElementById('fbBoard').innerHTML = statuses.map(function (s) {
+    var n = (FB.stats && FB.stats.feedbackStatusCount && FB.stats.feedbackStatusCount[s]) || 0;
+    return '<div class="board-col"><h4>' + esc(s) + '<span class="cnt">' + n + '</span></h4>' +
+      FB.records.filter(function (r) { return (r.feedback && r.feedback.status || '待分流') === s; }).map(function (r) {
+        var cur = (r.feedback && r.feedback.status) || '待分流';
+        return '<div class="board-item"><div class="bi-no">' + esc(r.workOrderNo) + ' ' + statusBadge(cur) + '</div>' +
+          '<div class="bi-rc">' + esc(r.confirmedRootCause) + '</div>' +
+          '<div class="bi-meta">责任人：' + esc((r.feedback && r.feedback.owner) || '待指派') +
+          ' · 动作：' + esc((r.feedback && r.feedback.actionType) || '待填写') + '</div>' +
+          (NEXT_STATUS[cur].length
+            ? '<button class="btn btn-ghost" style="margin-top:8px;padding:5px 9px;font-size:11px" type="button" onclick="openAction(\'' + esc(r.workOrderNo) + '\')">推进状态</button>'
+            : '<div class="bi-meta" style="margin-top:8px">已闭环</div>') +
+          (FB.formWo === r.workOrderNo ? actionForm(r, cur) : '') +
+          '</div>';
+      }).join('') + '</div>';
+  }).join('');
+}
+
+function actionForm(r, cur) {
+  return '<div class="fb-form"><div class="fb-err" id="fbErr"></div><div class="fb-form-row">' +
+    '<select id="afStatus">' + NEXT_STATUS[cur].map(function (s) { return '<option value="' + esc(s) + '">' + esc(s) + '</option>'; }).join('') + '</select>' +
+    '<input type="text" id="afOwner" placeholder="责任人（必填）" value="' + esc((r.feedback && r.feedback.owner) || '') + '">' +
+    '</div><div class="fb-form-row">' +
+    '<input type="text" id="afType" placeholder="动作类型（如 批次排查 / 设计变更）" value="' + esc((r.feedback && r.feedback.actionType) || '') + '">' +
+    '</div><div class="fb-form-row"><input type="text" id="afNote" placeholder="动作说明 / 验证结论" value="' + esc((r.feedback && r.feedback.note) || '') + '"></div>' +
+    '<button class="btn btn-primary" style="padding:6px 12px;font-size:12px" type="button" onclick="submitAction(\'' + esc(r.workOrderNo) + '\')">提交并更新统计</button>' +
+    '<button class="btn btn-ghost" style="padding:6px 12px;font-size:12px;margin-left:6px" type="button" onclick="closeAction()">取消</button></div>';
+}
+
+function openAction(no) { FB.formWo = no; renderBoard(); }
+function closeAction() { FB.formWo = null; renderBoard(); }
+
+async function submitAction(no) {
+  var status = document.getElementById('afStatus').value;
+  var owner = document.getElementById('afOwner').value.trim();
+  var actionType = document.getElementById('afType').value.trim();
+  var note = document.getElementById('afNote').value.trim();
+  if (!owner) {
+    var err = document.getElementById('fbErr');
+    err.textContent = '推进反哺状态必须填写责任人';
+    err.style.display = 'block';
+    return;
+  }
+  var resp = await window.updateFeedbackAction(no, { status: status, owner: owner, actionType: actionType, note: note });
+  if (resp.code !== 0) {
+    var e2 = document.getElementById('fbErr');
+    e2.textContent = resp.error || '提交失败';
+    e2.style.display = 'block';
+    return;
+  }
+  FB.formWo = null;
+  showToast('已推进 ' + no + ' → ' + status + '，闭环率已重算');
+  await loadAll();
+}
+
+function showToast(msg) {
+  var el = document.getElementById('fbToast');
+  el.textContent = msg;
+  el.style.display = 'block';
+}
+
+async function loadAll() {
+  var sr = await window.fetchServiceRecords();
+  var st = await window.fetchFeedbackStats();
+  FB.records = sr.code === 0 ? sr.data : [];
+  FB.stats = st.code === 0 ? st.data : null;
+  renderStats();
+  renderView();
+  renderBoard();
+}
+
+async function init() {
+  document.getElementById('appNav').innerHTML = renderNav('feedback');
+  document.getElementById('tabQuality').onclick = function () { FB.perspective = 'quality'; renderView(); };
+  document.getElementById('tabProduct').onclick = function () { FB.perspective = 'product'; renderView(); };
+  await loadAll();
+}
+init();
+</script>
+</body>
+</html>

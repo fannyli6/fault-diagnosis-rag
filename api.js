@@ -306,3 +306,243 @@ async function aftersalesConfirmCustom(payload) {
   await delay(200);
   return { code: 0, data: aftersalesCustomResponse(clean) };
 }
+
+// ===== SPEC-13 / SPEC-14 诊断记录留存与质量反哺 =====
+var RECORD_STORAGE_KEY = 'rag_service_records';
+var FEEDBACK_STATUSES = ['待分流', '质量评审', '产品立项', '验证关闭'];
+var FEEDBACK_TRANSITIONS = {
+  '待分流': ['质量评审', '产品立项', '验证关闭'],
+  '质量评审': ['产品立项', '验证关闭'],
+  '产品立项': ['验证关闭'],
+  '验证关闭': []
+};
+
+function recordSeed() {
+  return (typeof window !== 'undefined' && window.SERVICE_RECORDS_SEED) || [];
+}
+
+function recordWrite(list) {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(RECORD_STORAGE_KEY, JSON.stringify(list));
+  } catch (e) {}
+}
+
+function recordRead() {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      var raw = localStorage.getItem(RECORD_STORAGE_KEY);
+      if (raw) return JSON.parse(raw);
+    }
+  } catch (e) {}
+  var seed = JSON.parse(JSON.stringify(recordSeed()));
+  recordWrite(seed);
+  return seed;
+}
+
+function recordNow() {
+  var d = new Date();
+  function pad(n) { return n < 10 ? '0' + n : String(n); }
+  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
+    ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+}
+
+// 纯函数：记录规范化与必填校验（mock/http 共用）
+function normalizeServiceRecord(payload, existing, now) {
+  var p = payload || {};
+  var no = String(p.workOrderNo || '').trim();
+  var rc = String(p.confirmedRootCause || '').trim();
+  var ev = String(p.verifyEvidence || '').trim();
+  var wot = String(p.workOrderType || '').trim();
+  if (!no || !rc || !ev || (wot !== 'WO' && wot !== 'R-')) {
+    return { ok: false, code: 400, error: '工单号、工单类型、已确认根因与现场验证依据均为必填' };
+  }
+  var ts = now || recordNow();
+  var prev = existing || {};
+  var mode = p.confirmMode === 'custom' ? 'custom' : 'kb';
+  var rec = {
+    workOrderNo: no,
+    workOrderType: wot,
+    category: String(p.category || prev.category || ''),
+    categoryLabel: String(p.categoryLabel || prev.categoryLabel || ''),
+    phenomena: Array.isArray(p.phenomena) ? p.phenomena.slice() : (prev.phenomena || []),
+    locatedPart: String(p.locatedPart || prev.locatedPart || ''),
+    confirmedRootCause: rc,
+    confirmMode: mode,
+    confirmedRank: p.confirmedRank != null && p.confirmedRank !== ''
+      ? (mode === 'custom' ? 'custom' : Number(p.confirmedRank))
+      : (prev.confirmedRank != null ? prev.confirmedRank : (mode === 'custom' ? 'custom' : 1)),
+    verifyEvidence: ev,
+    verifyType: p.verifyType === 'disassemble' ? 'disassemble' : 'power_on',
+    engineer: String(p.engineer || prev.engineer || '李工'),
+    createdAt: prev.createdAt || ts,
+    feedback: prev.feedback || {
+      status: '待分流', owner: '', actionType: '', note: '', updatedAt: ts
+    },
+    audit: { recorded: true, feedbackTag: '待回流案例库' }
+  };
+  return { ok: true, record: rec, deduped: !!existing };
+}
+
+function filterServiceRecords(list, filters) {
+  var f = filters || {};
+  var kw = String(f.keyword || '').trim().toLowerCase();
+  return (list || []).filter(function (r) {
+    if (f.workOrderType && r.workOrderType !== f.workOrderType) return false;
+    if (f.category && r.category !== f.category) return false;
+    if (f.confirmMode && r.confirmMode !== f.confirmMode) return false;
+    if (f.status && (!r.feedback || r.feedback.status !== f.status)) return false;
+    if (kw) {
+      var text = [r.workOrderNo, r.phenomena.join(' '), r.locatedPart, r.confirmedRootCause, r.engineer].join(' ').toLowerCase();
+      if (text.indexOf(kw) === -1) return false;
+    }
+    return true;
+  });
+}
+
+function _ratio(n, total) {
+  return total ? Math.round((n / total) * 10000) / 10000 : 0;
+}
+
+function _topBy(list, field, limit) {
+  var map = {};
+  list.forEach(function (r) {
+    var k = r[field];
+    if (k) map[k] = (map[k] || 0) + 1;
+  });
+  return Object.keys(map)
+    .map(function (k) { return { name: k, count: map[k], ratio: _ratio(map[k], list.length) }; })
+    .sort(function (a, b) { return b.count - a.count || a.name.localeCompare(b.name, 'zh-CN'); })
+    .slice(0, limit || 6);
+}
+
+// 纯函数：统计聚合（仅基于已确认根因的 ServiceRecord）
+function aggregateFeedbackStats(list) {
+  var rows = list || [];
+  var total = rows.length;
+  var kbCount = rows.filter(function (r) { return r.confirmMode === 'kb'; }).length;
+  var customCount = total - kbCount;
+  var woCount = rows.filter(function (r) { return r.workOrderType === 'WO'; }).length;
+  var rCount = total - woCount;
+  var disCount = rows.filter(function (r) { return r.verifyType === 'disassemble'; }).length;
+  var statusCount = {};
+  FEEDBACK_STATUSES.forEach(function (s) { statusCount[s] = 0; });
+  rows.forEach(function (r) {
+    var s = r.feedback && r.feedback.status;
+    if (s && statusCount[s] != null) statusCount[s]++;
+  });
+  var rcMap = {};
+  rows.forEach(function (r) {
+    if (!rcMap[r.confirmedRootCause]) rcMap[r.confirmedRootCause] = { key: r.confirmedRootCause, count: 0, categories: {} };
+    rcMap[r.confirmedRootCause].count++;
+    if (r.category) rcMap[r.confirmedRootCause].categories[r.category] = true;
+  });
+  var repeatAlerts = Object.keys(rcMap)
+    .filter(function (k) { return rcMap[k].count >= 2; })
+    .map(function (k) {
+      return { key: k, count: rcMap[k].count, categories: Object.keys(rcMap[k].categories).sort() };
+    })
+    .sort(function (a, b) { return b.count - a.count || a.key.localeCompare(b.key, 'zh-CN'); });
+  var matMap = {};
+  rows.forEach(function (r) {
+    var k = (r.category || '未知') + '|' + (r.locatedPart || '未知');
+    matMap[k] = (matMap[k] || 0) + 1;
+  });
+  var matrix = Object.keys(matMap).map(function (k) {
+    var parts = k.split('|');
+    return { category: parts[0], part: parts[1], count: matMap[k] };
+  }).sort(function (a, b) { return b.count - a.count || a.category.localeCompare(b.category, 'zh-CN'); });
+  return {
+    total: total,
+    kbCount: kbCount,
+    customCount: customCount,
+    kbBlindSpotRate: _ratio(customCount, total),
+    woCount: woCount,
+    rCount: rCount,
+    disassembleRate: _ratio(disCount, total),
+    rootCauseTop: _topBy(rows, 'confirmedRootCause', 6),
+    partTop: _topBy(rows, 'locatedPart', 6),
+    categoryPartMatrix: matrix,
+    phenomenaTop: _topBy(rows.map(function (r) {
+      return { name: (r.phenomena || []).join('；'), locatedPart: r.locatedPart };
+    }), 'name', 6),
+    repeatAlerts: repeatAlerts,
+    feedbackStatusCount: statusCount,
+    closureRate: _ratio(statusCount['验证关闭'], total)
+  };
+}
+
+// 纯函数：反哺状态机
+function applyFeedbackAction(list, workOrderNo, payload, now) {
+  var no = String(workOrderNo || '').trim();
+  var p = payload || {};
+  var rows = (list || []).slice();
+  var idx = -1;
+  for (var i = 0; i < rows.length; i++) if (rows[i].workOrderNo === no) { idx = i; break; }
+  if (idx === -1) return { ok: false, code: 404, error: '工单号不存在：' + no };
+  var cur = (rows[idx].feedback && rows[idx].feedback.status) || '待分流';
+  var next = String(p.status || '').trim();
+  if (FEEDBACK_STATUSES.indexOf(next) === -1 || FEEDBACK_TRANSITIONS[cur].indexOf(next) === -1) {
+    return { ok: false, code: 400, error: '非法反哺流转：' + cur + ' → ' + (next || '空') };
+  }
+  var owner = String(p.owner || '').trim();
+  if (!owner) return { ok: false, code: 400, error: '推进反哺状态必须填写责任人' };
+  var ts = now || recordNow();
+  var updated = JSON.parse(JSON.stringify(rows[idx]));
+  updated.feedback = {
+    status: next,
+    owner: owner,
+    actionType: String(p.actionType || '').trim() || (next === '验证关闭' ? '验证闭环' : '待补充动作'),
+    note: String(p.note || '').trim(),
+    updatedAt: ts
+  };
+  rows[idx] = updated;
+  return { ok: true, record: updated, list: rows };
+}
+
+function recordQuery(filters) {
+  var f = filters || {};
+  var parts = [];
+  ['workOrderType', 'category', 'confirmMode', 'status', 'keyword'].forEach(function (k) {
+    if (f[k]) parts.push(encodeURIComponent(k) + '=' + encodeURIComponent(f[k]));
+  });
+  return parts.length ? '?' + parts.join('&') : '';
+}
+
+// GET /api/service-records — 诊断记录留存（SPEC-13）
+async function fetchServiceRecords(filters) {
+  if (API_MODE === 'http') return apiRequest('GET', '/api/service-records' + recordQuery(filters));
+  await delay(200);
+  return { code: 0, data: filterServiceRecords(recordRead(), filters) };
+}
+
+// POST /api/service-records — 按工单号归档（upsert 去重）
+async function createServiceRecord(payload) {
+  if (API_MODE === 'http') return apiRequest('POST', '/api/service-records', payload || {});
+  await delay(150);
+  var rows = recordRead();
+  var no = String((payload || {}).workOrderNo || '').trim();
+  var existing = null;
+  for (var i = 0; i < rows.length; i++) if (rows[i].workOrderNo === no) { existing = rows[i]; break; }
+  var res = normalizeServiceRecord(payload, existing, (payload && payload._now) || recordNow());
+  if (!res.ok) { setApiError(res.code, res.error); return { code: res.code, data: null, error: res.error }; }
+  if (existing) rows[i] = res.record; else rows.push(res.record);
+  recordWrite(rows);
+  return { code: 0, data: { record: res.record, deduped: res.deduped } };
+}
+
+// GET /api/feedback/stats — 质量/产品双视角统计（SPEC-14）
+async function fetchFeedbackStats() {
+  if (API_MODE === 'http') return apiRequest('GET', '/api/feedback/stats');
+  await delay(200);
+  return { code: 0, data: aggregateFeedbackStats(recordRead()) };
+}
+
+// POST /api/feedback/actions — 反哺状态机推进
+async function updateFeedbackAction(workOrderNo, payload) {
+  if (API_MODE === 'http') return apiRequest('POST', '/api/feedback/actions', Object.assign({ workOrderNo: workOrderNo }, payload || {}));
+  await delay(150);
+  var res = applyFeedbackAction(recordRead(), workOrderNo, payload, (payload && payload._now) || recordNow());
+  if (!res.ok) { setApiError(res.code, res.error); return { code: res.code, data: null, error: res.error }; }
+  recordWrite(res.list);
+  return { code: 0, data: res.record };
+}
