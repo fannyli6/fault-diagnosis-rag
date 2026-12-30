@@ -348,17 +348,45 @@ function recordSeed() {
   return (typeof window !== 'undefined' && window.SERVICE_RECORDS_SEED) || [];
 }
 
+var RECORD_SEED_VER_KEY = 'rag_service_records_seed_ver';
+
+function recordSeedVersion() {
+  return (typeof window !== 'undefined' && window.SERVICE_RECORDS_SEED_VER) || '';
+}
+
 function recordWrite(list) {
   try {
-    if (typeof localStorage !== 'undefined') localStorage.setItem(RECORD_STORAGE_KEY, JSON.stringify(list));
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(RECORD_STORAGE_KEY, JSON.stringify(list));
+      var v = recordSeedVersion();
+      if (v) localStorage.setItem(RECORD_SEED_VER_KEY, v);
+    }
   } catch (e) {}
+}
+
+// 种子升级迁移：版本变化时用新种子替换种子来源记录，保留用户自行归档的记录（audit.origin='user'）
+function migrateSeedRecords(list) {
+  var curVer = recordSeedVersion();
+  var storedVer = null;
+  try { if (typeof localStorage !== 'undefined') storedVer = localStorage.getItem(RECORD_SEED_VER_KEY); } catch (e) {}
+  if (!curVer || storedVer === curVer) return list;
+  var userRows = (list || []).filter(function (r) { return r.audit && r.audit.origin === 'user'; });
+  var seen = {};
+  userRows.forEach(function (r) { seen[r.workOrderNo] = true; });
+  var seedRows = JSON.parse(JSON.stringify(recordSeed())).filter(function (r) { return !seen[r.workOrderNo]; });
+  return seedRows.concat(userRows);
 }
 
 function recordRead() {
   try {
     if (typeof localStorage !== 'undefined') {
       var raw = localStorage.getItem(RECORD_STORAGE_KEY);
-      if (raw) return JSON.parse(raw);
+      if (raw) {
+        var stored = JSON.parse(raw);
+        var migrated = migrateSeedRecords(stored);
+        if (migrated !== stored) recordWrite(migrated);
+        return migrated;
+      }
     }
   } catch (e) {}
   var seed = JSON.parse(JSON.stringify(recordSeed()));
@@ -423,7 +451,10 @@ function normalizeServiceRecord(payload, existing, now) {
     feedback: prev.feedback || {
       status: '待分流', owner: '', actionType: '', note: '', updatedAt: ts
     },
-    audit: { recorded: true, feedbackTag: '待回流案例库' }
+    audit: {
+      recorded: true, feedbackTag: '待回流案例库',
+      origin: existing ? ((existing.audit && existing.audit.origin) || 'seed') : 'user'
+    }
   };
   return { ok: true, record: rec, deduped: !!existing };
 }

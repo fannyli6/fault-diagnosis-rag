@@ -152,7 +152,7 @@ gate('spec-diff', (errs) => {
   for (const sym of ['aftersalesCustomResponse', '人工归因必须填写根因描述与现场验证依据', 'mode: \'manual\'']) {
     if (!api.includes(sym)) errs.push(`api.js: 缺少人工归因契约要素 ${sym}（11 §4 / 12）`);
   }
-  for (const sym of ['RECORD_STORAGE_KEY', 'FEEDBACK_TRANSITIONS', 'FEEDBACK_ACTION_TYPES', 'FEEDBACK_DEFAULT_ACTION', 'FAULT_CLASSES', 'FAULT_CLASS_META', 'FEEDBACK_TRANSITIONS_BY_CLASS', 'FEEDBACK_ACTION_BY_STATUS', 'recordFaultClass', 'nextStatusesFor', 'normalizeServiceRecord', 'aggregateFeedbackStats', 'applyFeedbackAction', 'kbBlindSpotRate', 'qualityClosureRate', 'nonQualityCloseRate', 'repeatAlerts']) {
+  for (const sym of ['RECORD_STORAGE_KEY', 'RECORD_SEED_VER_KEY', 'recordSeedVersion', 'migrateSeedRecords', 'FEEDBACK_TRANSITIONS', 'FEEDBACK_ACTION_TYPES', 'FEEDBACK_DEFAULT_ACTION', 'FAULT_CLASSES', 'FAULT_CLASS_META', 'FEEDBACK_TRANSITIONS_BY_CLASS', 'FEEDBACK_ACTION_BY_STATUS', 'recordFaultClass', 'nextStatusesFor', 'normalizeServiceRecord', 'aggregateFeedbackStats', 'applyFeedbackAction', 'kbBlindSpotRate', 'qualityClosureRate', 'nonQualityCloseRate', 'repeatAlerts']) {
     if (!api.includes(sym)) errs.push(`api.js: 缺少记录与反哺契约要素 ${sym}（12 §3）`);
   }
   for (const [f, syms] of [
