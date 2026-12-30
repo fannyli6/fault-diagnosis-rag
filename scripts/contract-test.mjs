@@ -156,8 +156,45 @@ try {
   const catHttp = await vm.runInContext('aftersalesCatalog()', httpCtx);
   assertSame('售后目录 aftersalesCatalog', catMock, catHttp);
 
+  // 6. SPEC-12 人工归因双模式回归（2 正例 + 2 必填校验）
+  const customCases = [
+    { rootCause: '门机编码器线缆压伤导致反馈丢脉冲', verifyEvidence: '逐项排除 #1/#2 后拆检发现线缆绝缘破损', verifyType: 'disassemble', referenceRank: 1 },
+    { rootCause: '端子排虚接', verifyEvidence: '上电轻晃端子排复现故障，紧固后恢复正常', verifyType: 'power_on', referenceRank: null }
+  ];
+  for (const cc of customCases) {
+    const payload = Object.assign({
+      phenomena: ['上电报 Err23，电机抖动'], category: 'VFD', categoryLabel: '变频器 / 伺服驱动',
+      workOrderType: 'WO', locatedPart: '编码器反馈回路'
+    }, cc);
+    const a = await vm.runInContext(`aftersalesConfirmCustom(${JSON.stringify(payload)})`, mockCtx);
+    const b = await vm.runInContext(`aftersalesConfirmCustom(${JSON.stringify(payload)})`, httpCtx);
+    assertSame(`人工归因 ${cc.rootCause}`, a, b);
+    if (a.code !== 0 || !a.data) { errs.push(`人工归因 ${cc.rootCause}: 契约响应结构不完整`); continue; }
+    const d = a.data;
+    if (d.custom !== true || d.manual !== true || d.general !== false) errs.push(`人工归因 ${cc.rootCause}: 标识位非法`);
+    if (d.rootCause.confirmMode !== 'manual' || !d.rootCause.verifyEvidence || !['power_on', 'disassemble'].includes(d.rootCause.verifyType)) {
+      errs.push(`人工归因 ${cc.rootCause}: 根因/验证依据/档位不完整`);
+    }
+    if (!d.action || d.action.mode !== 'manual' || !(d.action.template || []).length || !d.action.note.includes('非知识库依据')) {
+      errs.push(`人工归因 ${cc.rootCause}: 人工处置分支不完整`);
+    }
+    for (const forbidden of ['steps', 'recommendParts', 'estimatedTime', 'riskNote', 'sources']) {
+      if (d.action[forbidden] !== undefined) errs.push(`人工归因 ${cc.rootCause}: 不得包含预设处置字段 ${forbidden}`);
+    }
+    if (!d.audit || d.audit.recorded !== true) errs.push(`人工归因 ${cc.rootCause}: 缺少留痕审计`);
+  }
+  for (const bad of [
+    { rootCause: '', verifyEvidence: '有依据' },
+    { rootCause: '有根因', verifyEvidence: '   ' }
+  ]) {
+    const a = await vm.runInContext(`aftersalesConfirmCustom(${JSON.stringify(bad)})`, mockCtx);
+    const b = await vm.runInContext(`aftersalesConfirmCustom(${JSON.stringify(bad)})`, httpCtx);
+    assertSame(`人工归因必填校验 ${bad.rootCause || '空根因'}`, a, b);
+    if (a.code !== 400 || a.data !== null) errs.push(`人工归因必填校验: 缺根因或验证依据应返回 400`);
+  }
+
   console.log('\n=== 双模式契约回归 ===');
-  console.log(`用例: ${cases.length}/27 | 只读接口: ${getters.length}/7 | 未命中: 2/2 | 错误码: 5/5 | 售后: ${asPositive}/${asData.cases.length} 正例 + ${asMiss}/${asData.edgeCases.length} 未命中 + 目录`);
+  console.log(`用例: ${cases.length}/27 | 只读接口: ${getters.length}/7 | 未命中: 2/2 | 错误码: 5/5 | 售后: ${asPositive}/${asData.cases.length} 正例 + ${asMiss}/${asData.edgeCases.length} 未命中 + 目录 | 人工归因: ${customCases.length}/2 正例 + 2/2 必填校验`);
   if (errs.length) {
     console.log(`✗ FAIL (${errs.length})`);
     errs.forEach((e) => console.log('   - ' + e));

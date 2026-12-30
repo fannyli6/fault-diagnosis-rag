@@ -238,3 +238,71 @@ async function aftersalesDiagnose(phenomena, options) {
   // 2. 未命中不得冒充权威（SPEC-11 §2.5）
   return { code: 0, data: aftersalesMissResponse() };
 }
+
+// POST /api/aftersales/confirm-custom — 人工归因确认（SPEC-12）
+// 当 Top3 候选经现场验证均不符合时，工程师录入自定义根因 + 现场验证依据；
+// 契约硬规则：必填校验 + 不套用预设 action（避免冒充知识库权威）
+function aftersalesCustomResponse(payload) {
+  var p = payload || {};
+  var ref = p.referenceRank != null && p.referenceRank !== '' ? Number(p.referenceRank) : null;
+  return {
+    custom: true,
+    general: false,
+    manual: true,
+    workOrderType: p.workOrderType || 'WO',
+    category: p.category || '',
+    categoryLabel: p.categoryLabel || '现场人工归因',
+    phenomena: Array.isArray(p.phenomena) ? p.phenomena : [String(p.phenomena || '')],
+    locatedPart: p.locatedPart || '',
+    rootCause: {
+      title: String(p.rootCause || '').trim(),
+      verifyType: p.verifyType === 'disassemble' ? 'disassemble' : 'power_on',
+      verifyEvidence: String(p.verifyEvidence || '').trim(),
+      confirmMode: 'manual'
+    },
+    action: {
+      mode: 'manual',
+      note: '非知识库依据 · 由现场工程师录入',
+      template: [
+        '按现场确认的根因执行处置，完整记录量测读数、更换部件与操作人',
+        '如需备件领用或返修流转，按工单类型（WO/R-）走线下审批，不引用本系统预设备件清单',
+        '处置完成后补充现场照片与验证结果，提交专家复核并回流案例库'
+      ],
+      referenceRank: ref,
+      referenceNote: ref != null
+        ? '仅可参考候选 #' + ref + ' 的处置思路，须在工单中注明与人工根因的差异；本系统不自动套用其步骤与备件'
+        : ''
+    },
+    audit: {
+      recorded: true,
+      feedbackTag: '待回流案例库',
+      fields: ['phenomena', 'category', 'workOrderType', 'locatedPart', 'rootCause', 'verifyEvidence', 'verifyType', 'referenceRank']
+    }
+  };
+}
+
+async function aftersalesConfirmCustom(payload) {
+  var p = payload || {};
+  var rootCause = String(p.rootCause || '').trim();
+  var verifyEvidence = String(p.verifyEvidence || '').trim();
+  var verifyType = p.verifyType === 'disassemble' ? 'disassemble' : 'power_on';
+  if (!rootCause || !verifyEvidence) {
+    var msg = '人工归因必须填写根因描述与现场验证依据';
+    setApiError(400, msg);
+    return { code: 400, data: null, error: msg };
+  }
+  var clean = {
+    phenomena: p.phenomena,
+    category: p.category || '',
+    categoryLabel: p.categoryLabel || '',
+    workOrderType: p.workOrderType || '',
+    locatedPart: p.locatedPart || '',
+    rootCause: rootCause,
+    verifyEvidence: verifyEvidence,
+    verifyType: verifyType,
+    referenceRank: p.referenceRank != null && p.referenceRank !== '' ? Number(p.referenceRank) : null
+  };
+  if (API_MODE === 'http') return apiRequest('POST', '/api/aftersales/confirm-custom', clean);
+  await delay(200);
+  return { code: 0, data: aftersalesCustomResponse(clean) };
+}

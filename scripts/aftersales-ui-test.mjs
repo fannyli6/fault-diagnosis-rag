@@ -114,11 +114,45 @@ await new Promise((r) => setImmediate(r));
 expect(result().includes('输入电源与开关电源回路'), '切换 R- 后应自动按新工单类型重跑并命中');
 expect(result().includes('寄回维修 R-'), '重跑结果应标注寄回维修 R-');
 
-console.log('\n=== 售后四步诊断页面状态机 ===');
+// SPEC-12 人工归因（Top3 均不符合时自定义根因 + 验证依据必填 + 不套用预设处置）
+await vm.runInContext('runFrom("上电报 Err23，电机抖动", "VFD", "WO")', ctx);
+expect(result().includes('以上均不符合 · 我来补充根因'), '未确认应提供人工归因入口');
+await vm.runInContext('toggleCustomForm()', ctx);
+expect(result().includes('cfRootCause') && result().includes('cfVerifyEvidence'), '展开后应展示人工归因表单');
+await vm.runInContext('confirmCustom()', ctx);
+await new Promise((r) => setImmediate(r));
+expect(document.getElementById('cfError').style.display === 'block', '缺根因/验证依据时应阻断并报错');
+expect(vm.runInContext('AS.confirmedRank', ctx) === null, '校验不通过不得确认人工归因');
+expect(!result().includes('④ 处置建议'), '校验不通过处置区应保持锁定');
+
+document.getElementById('cfRootCause').value = '门机编码器线缆压伤导致反馈丢脉冲';
+document.getElementById('cfVerifyEvidence').value = '排除 #1/#2 后拆检发现线缆压伤，替换后故障消失';
+document.getElementById('cfVerifyType').value = 'disassemble';
+document.getElementById('cfRefRank').value = '1';
+await vm.runInContext('confirmCustom()', ctx);
+await new Promise((r) => setImmediate(r));
+expect(vm.runInContext('AS.confirmedRank', ctx) === 'custom', '填齐后应进入人工归因状态');
+expect(document.getElementById('modeBadge').textContent.includes('已人工归因'), '顶栏应标记人工归因');
+expect(result().includes('人工归因分支 · 非知识库依据'), '④ 应显示人工归因分支');
+expect(result().includes('现场处置与记录模板'), '④ 应输出处置记录模板');
+expect(result().includes('门机编码器线缆压伤导致反馈丢脉冲'), '③ 应显示自定义根因');
+expect(result().includes('现场验证依据') && result().includes('排除 #1/#2 后拆检'), '③ 应显示现场验证依据');
+const step4Html = () => { const s = result(); const i = s.indexOf('④ 处置建议'); return i >= 0 ? s.slice(i) : ''; };
+expect(!step4Html().includes('处置步骤') && !step4Html().includes('推荐备件') && !step4Html().includes('安全提示'), '人工归因不得套用知识库预设置步骤/备件/安全提示');
+expect(!step4Html().includes('src-link'), '人工归因处置分支不得冒充知识库来源标签');
+expect(!result().includes('验证并确认') && !result().includes('conf-bar'), '人工归因卡片不应出现候选确认按钮与置信度条');
+expect(result().includes('仅可参考候选 #1'), '选择参考候选应给出差异提示');
+
+await vm.runInContext('jumpStep(3)', ctx);
+expect((result().match(/已现场确认/g) || []).length === 1, '回看根因只显示人工归因卡片');
+await vm.runInContext('resetDiag()', ctx);
+expect(vm.runInContext('AS.custom', ctx) === null && vm.runInContext('AS.confirmedRank', ctx) === null, '重新诊断应清空人工归因状态');
+
+console.log('\n=== 售后四步诊断页面状态机（含人工归因） ===');
 if (errs.length) {
   console.log(`✗ FAIL (${errs.length})`);
   errs.forEach((e) => console.log('   - ' + e));
   process.exitCode = 1;
 } else {
-  console.log('✓ 未确认锁处置 / 确认跳处置 / 回看仅已确认 / 未命中兜底 — ALL GREEN');
+  console.log('✓ 未确认锁处置 / 确认跳处置 / 回看仅已确认 / 未命中兜底 / 人工归因护栏 — ALL GREEN');
 }

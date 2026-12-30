@@ -35,6 +35,7 @@ const routes = {
     ctx
   ),
   'GET /api/aftersales/catalog': () => vm.runInContext('aftersalesCatalog()', ctx),
+  'POST /api/aftersales/confirm-custom': (body) => vm.runInContext(`aftersalesConfirmCustom(${JSON.stringify(body)})`, ctx),
   'GET /api/documents': () => vm.runInContext('fetchDocuments()', ctx),
   'GET /api/cases': () => vm.runInContext('fetchCases()', ctx),
   'GET /api/modules': () => vm.runInContext('fetchModules()', ctx),
@@ -75,7 +76,7 @@ const server = http.createServer(async (req, res) => {
     try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch (e) {}
   }
   const result = await handler(body);
-  res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+  res.writeHead(result && result.code ? result.code : 200, { 'Content-Type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify(result));
 });
 

@@ -65,6 +65,18 @@
 .action-meta .meta-label{font-size:11px;color:var(--text-sub);margin-bottom:4px}
 .action-meta .meta-val{font-size:13px;font-weight:600;color:var(--text)}
 .risk-note{border-left:3px solid var(--danger);background:rgba(239,68,68,.06);padding:9px 12px;font-size:12px;color:#b91c1c;border-radius:0 var(--radius-sm) var(--radius-sm) 0}
+.custom-trigger{border:1px dashed var(--border);border-radius:var(--radius-md);padding:12px 16px;background:var(--surface2);display:flex;align-items:center;justify-content:space-between;gap:12px}
+.custom-trigger .ct-text{font-size:13px;color:var(--text-sub)}
+.custom-panel{border:1px solid var(--warning);background:rgba(245,158,11,.04);border-radius:var(--radius-md);padding:14px 16px;margin-top:10px}
+.cf-row{margin-bottom:10px}
+.cf-row label{display:block;font-size:12px;font-weight:600;color:var(--text);margin-bottom:5px}
+.cf-row label .req{color:var(--danger)}
+.cf-row input[type=text],.cf-row textarea,.cf-row select{width:100%;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);color:var(--text);padding:8px 10px;font-size:13px;font-family:inherit;box-sizing:border-box}
+.cf-row textarea{min-height:72px;resize:vertical}
+.cf-hint{font-size:11px;color:var(--text-sub);margin-top:4px}
+.cf-error{font-size:12px;color:#b91c1c;margin-bottom:8px;display:none}
+.cf-actions{display:flex;align-items:center;gap:10px;margin-top:12px}
+.manual-note{border-left:3px solid var(--warning);background:rgba(245,158,11,.07);padding:9px 12px;font-size:12px;color:#b45309;border-radius:0 var(--radius-sm) var(--radius-sm) 0;margin-bottom:12px}
 .modal-mask{position:fixed;inset:0;background:rgba(15,23,42,.45);display:none;align-items:center;justify-content:center;z-index:500}
 .modal-mask.show{display:flex}
 .modal{width:min(520px,92vw);background:var(--surface);border-radius:var(--radius-lg);box-shadow:var(--shadow-lg);padding:20px 22px}
@@ -138,7 +150,7 @@
 <script src="aftersales-data.js"></script>
 <script src="api.js"></script>
 <script>
-var AS = { step: 0, wo: 'WO', category: '', result: null, confirmedRank: null, catalog: null };
+var AS = { step: 0, wo: 'WO', category: '', result: null, confirmedRank: null, catalog: null, custom: null, customOpen: false };
 
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -197,7 +209,8 @@ function renderResult() {
       '<div style="margin-top:14px"><button class="btn btn-ghost" type="button" onclick="resetDiag()">重新诊断</button></div>';
     return;
   }
-  badge.textContent = AS.confirmedRank != null ? '已确认根因 · 已出处置' : '候选待现场验证';
+  badge.textContent = AS.confirmedRank === 'custom' ? '已人工归因 · 已出处置记录' :
+    (AS.confirmedRank != null ? '已确认根因 · 已出处置' : '候选待现场验证');
 
   var html = '';
   // ① 现象
@@ -214,10 +227,16 @@ function renderResult() {
       '<div>' + sourceTags(r.sources) + '</div></div></div>';
   }
 
-  // ③ 根因分析（step >= 3）：未确认显示全部候选；确认后回看只显示已确认卡片
+  // ③ 根因分析（step >= 3）：未确认显示全部候选；确认后回看只显示已确认卡片（含人工归因）
   if (AS.step >= 3) {
     html += '<div class="as-block fade-in"><div class="as-block-head"><h3>③ 根因分析</h3>' +
-      '<span class="badge badge-orange">每条均需现场验证后确认</span></div>';
+      '<span class="badge badge-orange">' +
+      (AS.confirmedRank === 'custom' ? '现场人工归因 · 非知识库候选' : '每条均需现场验证后确认') +
+      '</span></div>';
+    if (AS.confirmedRank === 'custom') {
+      html += renderCustomCard(AS.custom);
+      html += '</div>';
+    } else {
     var cands = (r.candidates || []).filter(function (c) {
       return AS.confirmedRank == null || c.rank === AS.confirmedRank;
     });
@@ -242,15 +261,21 @@ function renderResult() {
           '<span style="font-size:11px;color:var(--text-sub)">确认 = 已按上述方法现场核实，非凭感觉选择</span>' +
         '</div></div>';
     });
+    if (AS.confirmedRank == null) html += customTriggerHtml();
     html += '</div>';
+    }
   }
 
   // ④ 处置建议
   if (AS.step >= 4) {
     html += '<div class="as-block fade-in"><div class="as-block-head"><h3>④ 处置建议</h3>' +
-      '<span class="badge badge-green">对应根因 #' + AS.confirmedRank + '</span></div>';
+      (AS.confirmedRank === 'custom'
+        ? '<span class="badge badge-orange">人工归因分支 · 非知识库依据</span>'
+        : '<span class="badge badge-green">对应根因 #' + AS.confirmedRank + '</span>') + '</div>';
     if (AS.confirmedRank == null) {
       html += '<div class="locked-box">请先按验证方法现场确认一条根因，再解锁处置建议。</div>';
+    } else if (AS.confirmedRank === 'custom') {
+      html += renderManualAction(AS.custom);
     } else {
       var a = r.action || {};
       html += '<div class="card"><div class="card-body">' +
@@ -270,8 +295,114 @@ function renderResult() {
   box.innerHTML = html;
 }
 
+function customTriggerHtml() {
+  var r = AS.result || {};
+  var opts = (r.candidates || []).map(function (c) {
+    return '<option value="' + c.rank + '">参考候选 #' + c.rank + '：' + esc(c.title) + '</option>';
+  }).join('');
+  var html = '<div class="custom-trigger">' +
+    '<div class="ct-text">以上候选经现场验证均不符合？可录入人工归因，须附现场验证依据，不套用预设备件与处置方案。</div>' +
+    '<button class="btn btn-ghost" type="button" onclick="toggleCustomForm()">' +
+    (AS.customOpen ? '收起' : '以上均不符合 · 我来补充根因') + '</button></div>';
+  if (AS.customOpen) {
+    html += '<div class="custom-panel fade-in">' +
+      '<div class="cf-row"><label>自定义根因描述 <span class="req">*</span></label>' +
+      '<input id="cfRootCause" type="text" placeholder="例如：门机编码器线缆被轿顶线槽压伤导致反馈丢脉冲" />' +
+      '<div class="cf-hint">写明具体部件与失效模式，不接受泛化描述</div></div>' +
+      '<div class="cf-row"><label>现场验证依据（如何排除 Top3、量测读数/现象）<span class="req">*</span></label>' +
+      '<textarea id="cfVerifyEvidence" placeholder="例如：已按 #1 上电目检导轨无卡阻、按 #2 核对力矩参数正常；拆检发现编码器线缆绝缘层压伤，替换后故障消失"></textarea>' +
+      '<div class="cf-hint">确认 = 已现场按验证方法核实，非凭感觉录入</div></div>' +
+      '<div class="cf-row"><label>验证档位</label><select id="cfVerifyType">' +
+      '<option value="power_on">上电 / 目检即可确认</option>' +
+      '<option value="disassemble">须拆机量测确认</option></select></div>' +
+      '<div class="cf-row"><label>可选：处置思路参考候选</label><select id="cfRefRank">' +
+      '<option value="">不参考（纯人工处置）</option>' + opts + '</select>' +
+      '<div class="cf-hint">仅作人工参考，系统不会自动套用其处置方案与备件，须在工单注明差异</div></div>' +
+      '<div id="cfError" class="cf-error"></div>' +
+      '<div class="cf-actions"><button class="btn btn-primary" type="button" onclick="confirmCustom()">提交人工归因并进入处置记录</button>' +
+      '<button class="btn btn-ghost" type="button" onclick="toggleCustomForm()">取消</button></div></div>';
+  }
+  return html;
+}
+
+function toggleCustomForm() {
+  AS.customOpen = !AS.customOpen;
+  renderResult();
+}
+
+async function confirmCustom() {
+  var errEl = document.getElementById('cfError');
+  var rootCause = (document.getElementById('cfRootCause').value || '').trim();
+  var verifyEvidence = (document.getElementById('cfVerifyEvidence').value || '').trim();
+  var verifyType = document.getElementById('cfVerifyType').value;
+  var refRaw = document.getElementById('cfRefRank').value;
+  if (!rootCause || !verifyEvidence) {
+    errEl.textContent = '人工归因必须填写根因描述与现场验证依据（不可免验证直接确认）';
+    errEl.style.display = 'block';
+    return;
+  }
+  errEl.style.display = 'none';
+  var r = AS.result || {};
+  var resp = await window.aftersalesConfirmCustom({
+    phenomena: r.phenomena || [],
+    category: r.category || AS.category,
+    categoryLabel: r.categoryLabel || '',
+    workOrderType: r.workOrderType || AS.wo,
+    locatedPart: r.locatedPart || '',
+    rootCause: rootCause,
+    verifyEvidence: verifyEvidence,
+    verifyType: verifyType,
+    referenceRank: refRaw === '' ? null : Number(refRaw)
+  });
+  if (resp.code !== 0) {
+    errEl.textContent = resp.error || '提交失败，请稍后重试';
+    errEl.style.display = 'block';
+    return;
+  }
+  AS.custom = resp.data;
+  AS.confirmedRank = 'custom';
+  AS.customOpen = false;
+  AS.step = 4;
+  renderSteps();
+  renderResult();
+}
+
+function renderCustomCard(c) {
+  if (!c || !c.rootCause) return '';
+  var rc = c.rootCause;
+  var vtLabel = rc.verifyType === 'disassemble' ? '拆机量测' : '上电 / 目检';
+  var vtBadge = rc.verifyType === 'disassemble' ? 'badge-red' : 'badge-green';
+  return '<div class="cand-card confirmed">' +
+    '<div class="cand-top"><span class="cand-rank">人</span>' +
+    '<span class="cand-title">' + esc(rc.title) + '</span>' +
+    '<span class="badge ' + vtBadge + '">' + vtLabel + '</span>' +
+    '<span class="badge badge-orange">人工归因</span>' +
+    '<span class="badge badge-green">已现场确认</span></div>' +
+    '<div class="cand-ev">非知识库候选 · 由现场工程师录入并核实</div>' +
+    '<div class="cand-verify"><span class="v-label">现场验证依据</span>' + esc(rc.verifyEvidence) + '</div>' +
+    '<div class="cand-actions"><button class="btn btn-ghost" type="button" onclick="jumpStep(4)">查看处置记录</button>' +
+    '<span style="font-size:11px;color:var(--text-sub)">已留痕 · ' + esc((c.audit && c.audit.feedbackTag) || '待回流案例库') + '</span></div></div>';
+}
+
+function renderManualAction(c) {
+  var a = (c && c.action) || {};
+  var html = '<div class="manual-note">' + esc(a.note || '非知识库依据 · 由现场工程师录入') +
+    '；本分支不输出知识库处置清单、预设备件与来源标签，避免把未验证结论冒充为手册权威。</div>' +
+    '<div class="card"><div class="card-body">' +
+    '<div style="font-size:12px;font-weight:600;color:var(--text-sub);margin-bottom:8px">现场处置与记录模板</div>' +
+    '<ol class="action-list">' + (a.template || []).map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol>';
+  if (a.referenceNote) {
+    html += '<div class="cf-hint" style="margin-top:10px">' + esc(a.referenceNote) + '</div>';
+  }
+  html += '</div></div>' +
+    '<div style="margin-top:12px"><button class="btn btn-ghost" type="button" onclick="resetDiag()">重新诊断</button></div>';
+  return html;
+}
+
 function confirmRank(rank) {
   AS.confirmedRank = rank;
+  AS.custom = null;
+  AS.customOpen = false;
   AS.step = 4;
   renderSteps();
   renderResult();
@@ -280,6 +411,8 @@ function confirmRank(rank) {
 function resetDiag() {
   AS.result = null;
   AS.confirmedRank = null;
+  AS.custom = null;
+  AS.customOpen = false;
   AS.step = 0;
   document.getElementById('phenomenaInput').value = '';
   renderSteps();
@@ -297,6 +430,8 @@ async function runFrom(phenomena, category, wo) {
   }
   AS.result = resp.data;
   AS.confirmedRank = null;
+  AS.custom = null;
+  AS.customOpen = false;
   AS.step = resp.data.general ? 1 : 3;
   renderSteps();
   renderResult();
