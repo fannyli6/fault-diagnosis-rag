@@ -82,23 +82,35 @@ expect(el('fbView').innerHTML.includes('非质量类线索 Top N（不进研发�
 expect(el('fbView').innerHTML.includes('客户输入电缆 U 相与接地错接'), '非质量类根因应出现在服务/维保线索而非研发输入');
 await vm.runInContext("FB.perspective = 'quality'; renderView();", ctx);
 
-// 看板两行结构
-expect(el('fbBoard').innerHTML.includes('研发反哺闭环 · 仅「产品质量问题」'), '看板应有研发反哺行');
-expect(el('fbBoard').innerHTML.includes('非研发分流 · 客户操作不当 / 正常损耗 / 外部环境'), '看板应有非研发分流行');
-expect((el('fbBoard').innerHTML.match(/board-item/g) || []).length === 32, '反哺看板应展示全部 32 条工单');
-expect((el('fbBoard').innerHTML.match(/已闭环 · /g) || []).length === 14, '初始应有 14 条终态闭环记录');
+// 看板左右切换：默认「研发反哺闭环」，切到「非研发分流」只渲染当前一侧
+expect(el('fbBoard').innerHTML.includes('研发反哺闭环 · 仅「产品质量问题」'), '看板默认应有研发反哺行');
+expect(!el('fbBoard').innerHTML.includes('非研发分流 · 客户操作不当 / 正常损耗 / 外部环境'), '看板默认不应同时渲染非研发分流行');
+expect((el('fbBoard').innerHTML.match(/board-item/g) || []).length === 18, '研发反哺看板应展示 18 条质量类工单');
+expect((el('fbBoard').innerHTML.match(/已闭环 · /g) || []).length === 5, '研发反哺看板应有 5 条验证关闭记录');
+expect(el('fbTabQualityCnt').textContent === 18 && el('fbTabNonQualityCnt').textContent === 14, '切换 tab 计数应为 18 / 14');
+expect(el('fbTabQuality').className.includes('btn-primary'), '默认激活 tab 应为研发反哺闭环');
+await vm.runInContext("setBoardTab('nonquality')", ctx);
+expect(el('fbBoard').innerHTML.includes('非研发分流 · 客户操作不当 / 正常损耗 / 外部环境'), '切换到非研发分流应有对应行');
+expect(!el('fbBoard').innerHTML.includes('研发反哺闭环 · 仅「产品质量问题」'), '切到非研发分流后不应再渲染研发反哺行');
+expect((el('fbBoard').innerHTML.match(/board-item/g) || []).length === 14, '非研发分流看板应展示 14 条非质量类工单');
+expect((el('fbBoard').innerHTML.match(/已闭环 · /g) || []).length === 9, '非研发分流看板应有 9 条终态闭环记录');
+expect(el('fbTabNonQuality').className.includes('btn-primary'), '切到非研发分流后激活样式应切换');
+await vm.runInContext("setBoardTab('quality')", ctx);
+expect((el('fbBoard').innerHTML.match(/board-item/g) || []).length === 18, '切回研发反哺应恢复 18 条');
 
 // 归因分类 + 动作类型筛选看板（仅影响展示，不改统计口径）
 expect((el('fbClassFilter').innerHTML.match(/<option value="/g) || []).length === 5, '归因分类筛选应含全部 + 4 类');
 expect((el('fbActionFilter').innerHTML.match(/<option value="/g) || []).length === 14, '动作类型筛选应含全部 + 13 项标准枚举');
 el('fbClassFilter').value = 'wear';
 await vm.runInContext('onBoardFilter()', ctx);
+expect(vm.runInContext('FB.boardTab', ctx) === 'nonquality', '选择非质量类筛选应自动切到非研发分流看板');
 expect((el('fbBoard').innerHTML.match(/board-item/g) || []).length === 6, '按正常损耗筛选看板应仅显示 6 条');
 expect(el('fbFilterHint').textContent.includes('6 / 32'), '筛选提示应显示 6/32 条');
 expect(el('fbStats').innerHTML.includes('43.8%'), '看板筛选不应改变分流闭环率统计口径');
 el('fbClassFilter').value = '';
 el('fbActionFilter').value = '批次排查';
-await vm.runInContext('onActionFilter()', ctx);
+await vm.runInContext('onBoardFilter()', ctx);
+expect(vm.runInContext('FB.boardTab', ctx) === 'quality', '按质量类动作「批次排查」筛选应落在研发反哺看板');
 expect((el('fbBoard').innerHTML.match(/board-item/g) || []).length === 3, '按动作类型筛选看板应仅显示 3 条批次排查工单');
 expect(el('fbStats').innerHTML.includes('43.8%'), '动作类型筛选不应改统计口径');
 el('fbActionFilter').value = '';
@@ -139,6 +151,7 @@ expect(rec && rec.feedback.status === '质量评审' && rec.feedback.owner === '
 expect(el('fbStats').innerHTML.includes('43.8%'), '推进到质量评审不应改变分流闭环率');
 
 // 非质量类推进：正常损耗 → 维保策略（出口唯一、不可跳质量评审）
+await vm.runInContext("setBoardTab('nonquality')", ctx);
 await vm.runInContext("openAction('WO-20261216-024')", ctx);
 const nqMatch = el('fbBoard').innerHTML.match(/<select id="afStatus"[^>]*>([\s\S]*?)<\/select>/);
 const nqOpts = nqMatch ? (nqMatch[1].match(/<option value="([^"]+)"/g) || []).map((s) => s.match(/value="([^"]+)"/)[1]) : [];
