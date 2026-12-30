@@ -125,10 +125,10 @@ function card(title, body, badge) {
 function renderStats() {
   var s = FB.stats || {};
   document.getElementById('fbStats').innerHTML =
-    '<div class="stat-card blue fade-in"><div class="stat-value">' + (s.total || 0) + '</div><div class="stat-label">已确认工单</div></div>' +
-    '<div class="stat-card orange fade-in"><div class="stat-value">' + pct(s.kbBlindSpotRate) + '</div><div class="stat-label">知识库盲区率（人工归因）</div></div>' +
-    '<div class="stat-card purple fade-in"><div class="stat-value">' + pct(s.disassembleRate) + '</div><div class="stat-label">拆机量测占比（诊断成本）</div></div>' +
-    '<div class="stat-card green fade-in"><div class="stat-value">' + pct(s.closureRate) + '</div><div class="stat-label">反哺闭环率</div></div>';
+    '<div class="stat-card blue plain fade-in"><div class="stat-value">' + (s.total || 0) + '</div><div class="stat-label">已确认工单</div></div>' +
+    '<div class="stat-card orange plain fade-in"><div class="stat-value">' + pct(s.kbBlindSpotRate) + '</div><div class="stat-label">知识库盲区率（人工归因）</div></div>' +
+    '<div class="stat-card purple plain fade-in"><div class="stat-value">' + pct(s.disassembleRate) + '</div><div class="stat-label">拆机量测占比（诊断成本）</div></div>' +
+    '<div class="stat-card green plain fade-in"><div class="stat-value">' + pct(s.closureRate) + '</div><div class="stat-label">反哺闭环率</div></div>';
 }
 
 function renderView() {
