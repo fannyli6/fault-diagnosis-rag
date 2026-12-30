@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * SPEC-14 质量与产品反哺页面断言（零依赖，Node >= 18）
- * 验证：统计口径护栏 / 双视角指标 / 反哺状态机非法跳转阻断 / 合法流转与闭环率重算
+ * 验证：统计口径护栏 / 归因分流分布 / 双视角指标 / 按类分叉状态机 / 动作类型枚举 / 看板筛选
  * 用法：node scripts/feedback-ui-test.mjs
  */
 import fs from 'node:fs';
@@ -57,42 +57,67 @@ vm.runInContext(blocks[blocks.length - 1][1], ctx, { filename: 'feedback-page.js
 
 const expect = (cond, msg) => { if (!cond) errs.push(msg); };
 const el = (id) => document.getElementById(id);
+const saved = () => JSON.parse(ls.get('rag_service_records') || '[]');
 await new Promise((r) => setImmediate(r));
 
 expect(html.includes('仅统计已按验证方法现场确认根因的工单'), '页面必须有统计口径护栏');
-expect(el('fbStats').innerHTML.includes('25.0%'), '知识库盲区率应为 2/8 = 25.0%');
-expect(el('fbStats').innerHTML.includes('12.5%'), '反哺闭环率应为 1/8 = 12.5%');
-expect(el('fbView').innerHTML.includes('根因 Top N') && el('fbView').innerHTML.includes('重复故障告警'), '质量视角应展示根因 Top 与重复故障告警');
-expect(el('fbView').innerHTML.includes('编码器线缆端子松脱或屏蔽接地不良'), '重复告警应命中同根因 ≥2 次');
-expect((el('fbBoard').innerHTML.match(/board-item/g) || []).length === 8, '反哺看板应展示全部 8 条工单');
-expect((el('fbBoard').innerHTML.match(/已闭环<\/div>/g) || []).length === 1, '初始应仅 1 条已闭环记录');
+expect(html.includes('质量 / 研发指标只基于「产品质量问题」类工单'), '口径护栏必须写明质量指标仅基于产品质量类');
+expect(el('fbStats').innerHTML.includes('12'), 'KPI 应展示 12 条已归档工单');
+expect(el('fbStats').innerHTML.includes('66.7%'), '产品质量问题占比应为 8/12 = 66.7%');
+expect(el('fbStats').innerHTML.includes('25.0%'), '知识库盲区率应为 3/12 = 25.0%');
+expect(el('fbStats').innerHTML.includes('33.3%'), '分流闭环率应为 4/12 = 33.3%');
 
+// 质量工程师视角
+expect(el('fbView').innerHTML.includes('归因分流分布'), '质量视角应展示归因分流分布');
+expect(el('fbView').innerHTML.includes('根因 Top N（仅产品质量类）') && el('fbView').innerHTML.includes('重复故障告警（仅产品质量类'), '质量指标标题应限定仅产品质量类');
+expect(el('fbView').innerHTML.includes('编码器线缆端子松脱或屏蔽接地不良'), '重复告警应命中同根因 ≥2 次');
+expect(!el('fbView').innerHTML.includes('客户输入电缆 U 相与接地错接'), '非质量类根因不得进入质量视角根因 Top');
+expect(el('fbView').innerHTML.includes('客户操作不当 → 服务告知'), '分流分布应展示分类 → 出口映射');
+
+// 产品经理视角
 await vm.runInContext("FB.perspective = 'product'; renderView();", ctx);
 expect(el('fbView').innerHTML.includes('知识库盲区清单（人工归因）'), '产品视角应展示知识库盲区清单');
-expect(el('fbView').innerHTML.includes('高频报修现象 Top N'), '产品视角应展示现象 Top N 改进候选');
+expect(el('fbView').innerHTML.includes('高频报修现象 Top N（仅产品质量类）'), '产品视角应展示现象 Top N 改进候选');
+expect(el('fbView').innerHTML.includes('非质量类线索 Top N（不进研发立项）'), '产品视角应展示非质量类线索且声明不进研发立项');
+expect(el('fbView').innerHTML.includes('客户输入电缆 U 相与接地错接'), '非质量类根因应出现在服务/维保线索而非研发输入');
+await vm.runInContext("FB.perspective = 'quality'; renderView();", ctx);
 
-// 动作类型筛选看板（仅影响展示，不改统计口径）
-expect((el('fbActionFilter').innerHTML.match(/<option value="/g) || []).length === 9, '动作类型筛选应含全部 + 8 项标准枚举');
+// 看板两行结构
+expect(el('fbBoard').innerHTML.includes('研发反哺闭环 · 仅「产品质量问题」'), '看板应有研发反哺行');
+expect(el('fbBoard').innerHTML.includes('非研发分流 · 客户操作不当 / 正常损耗 / 外部环境'), '看板应有非研发分流行');
+expect((el('fbBoard').innerHTML.match(/board-item/g) || []).length === 12, '反哺看板应展示全部 12 条工单');
+expect((el('fbBoard').innerHTML.match(/已闭环 · /g) || []).length === 4, '初始应有 4 条终态闭环记录');
+
+// 归因分类 + 动作类型筛选看板（仅影响展示，不改统计口径）
+expect((el('fbClassFilter').innerHTML.match(/<option value="/g) || []).length === 5, '归因分类筛选应含全部 + 4 类');
+expect((el('fbActionFilter').innerHTML.match(/<option value="/g) || []).length === 14, '动作类型筛选应含全部 + 13 项标准枚举');
+el('fbClassFilter').value = 'wear';
+await vm.runInContext('onBoardFilter()', ctx);
+expect((el('fbBoard').innerHTML.match(/board-item/g) || []).length === 2, '按正常损耗筛选看板应仅显示 2 条');
+expect(el('fbFilterHint').textContent.includes('2 / 12'), '筛选提示应显示 2/12 条');
+expect(el('fbStats').innerHTML.includes('33.3%'), '看板筛选不应改变分流闭环率统计口径');
+el('fbClassFilter').value = '';
 el('fbActionFilter').value = '批次排查';
 await vm.runInContext('onActionFilter()', ctx);
 expect((el('fbBoard').innerHTML.match(/board-item/g) || []).length === 1, '按动作类型筛选看板应仅显示 1 条批次排查工单');
-expect(el('fbFilterHint').textContent.includes('1 / 8'), '筛选提示应显示 1/8 条');
-expect(el('fbStats').innerHTML.includes('12.5%'), '看板筛选不应改变闭环率统计口径');
+expect(el('fbStats').innerHTML.includes('33.3%'), '动作类型筛选不应改统计口径');
 el('fbActionFilter').value = '';
-await vm.runInContext('onActionFilter()', ctx);
+await vm.runInContext('onBoardFilter()', ctx);
 
+// 质量类推进：待分流 → 质量评审，动作类型为枚举下拉且随状态联动
 await vm.runInContext("openAction('R-20261218-002')", ctx);
 const selMatch = el('fbBoard').innerHTML.match(/<select id="afStatus"[^>]*>([\s\S]*?)<\/select>/);
 const opts = selMatch ? (selMatch[1].match(/<option value="([^"]+)"/g) || []).map((s) => s.match(/value="([^"]+)"/)[1]) : [];
-expect(opts.join(',') === '质量评审,产品立项,验证关闭', '待分流状态合法流转应不含自身，实际 ' + opts.join(','));
+expect(opts.join(',') === '质量评审,产品立项,验证关闭', '质量类待分流合法流转应不含自身，实际 ' + opts.join(','));
 const typeMatch = el('fbBoard').innerHTML.match(/<select id="afType"[^>]*>([\s\S]*?)<\/select>/);
 expect(!!typeMatch, '动作类型应为标准枚举下拉，不得自由输入');
-expect((typeMatch[1].match(/<option value="/g) || []).length === 8, '动作类型下拉应含 8 项标准枚举');
+expect((typeMatch[1].match(/<option value="/g) || []).length === 3, '质量评审动作类型应为 3 项质量动作');
 expect(typeMatch[1].includes('value="批次排查" selected'), '质量评审默认动作类型应预填批次排查');
 
 el('afStatus').value = '产品立项';
 await vm.runInContext('onAfStatusChange()', ctx);
 expect(el('afType').value === '设计变更', '切换目标状态应联动默认动作类型');
+expect((el('afType').innerHTML.match(/<option value="/g) || []).length === 4, '产品立项动作类型应为 4 项产品动作');
 
 el('afOwner').value = '';
 await vm.runInContext("submitAction('R-20261218-002')", ctx);
@@ -101,17 +126,34 @@ expect(el('fbErr').style.display === 'block', '缺责任人应阻断反哺流转
 
 el('afStatus').value = '质量评审';
 el('afOwner').value = '周工';
-el('afType').value = '自由输入动作';
+el('afType').value = '客户告知';
 await vm.runInContext("submitAction('R-20261218-002')", ctx);
 await new Promise((r) => setImmediate(r));
-expect(el('fbErr').style.display === 'block' && el('fbErr').textContent.includes('标准枚举'), '非枚举动作类型应阻断提交');
+expect(el('fbErr').style.display === 'block' && el('fbErr').textContent.includes('允许范围'), '质量评审提交非本方动作类型应被阻断');
 
 el('afType').value = '批次排查';
 await vm.runInContext("submitAction('R-20261218-002')", ctx);
 await new Promise((r) => setImmediate(r));
-const rec = JSON.parse(ls.get('rag_service_records') || '[]').filter((r) => r.workOrderNo === 'R-20261218-002')[0];
-expect(rec && rec.feedback.status === '质量评审' && rec.feedback.owner === '周工', '合法流转应写回记录状态与责任人');
-expect(el('fbStats').innerHTML.includes('12.5%'), '推进到质量评审不应改变闭环率');
+const rec = saved().filter((r) => r.workOrderNo === 'R-20261218-002')[0];
+expect(rec && rec.feedback.status === '质量评审' && rec.feedback.owner === '周工' && rec.faultClass === 'quality', '合法流转应写回状态、责任人与归因分类');
+expect(el('fbStats').innerHTML.includes('33.3%'), '推进到质量评审不应改变分流闭环率');
+
+// 非质量类推进：正常损耗 → 维保策略（出口唯一、不可跳质量评审）
+await vm.runInContext("openAction('R-20261226-010')", ctx);
+const nqMatch = el('fbBoard').innerHTML.match(/<select id="afStatus"[^>]*>([\s\S]*?)<\/select>/);
+const nqOpts = nqMatch ? (nqMatch[1].match(/<option value="([^"]+)"/g) || []).map((s) => s.match(/value="([^"]+)"/)[1]) : [];
+expect(nqOpts.join(',') === '维保策略', '正常损耗类待分流只允许流向维保策略，实际 ' + nqOpts.join(','));
+const nqType = el('fbBoard').innerHTML.match(/<select id="afType"[^>]*>([\s\S]*?)<\/select>/);
+expect(!!nqType && nqType[1].includes('value="维保计划更新" selected') && nqType[1].includes('备件策略'), '维保策略动作类型应为 维保计划更新 / 备件策略');
+el('afStatus').value = '维保策略';
+el('afType').value = '维保计划更新';
+el('afOwner').value = '陈工';
+el('afNote').value = '风扇纳入 12 个月更换清单';
+await vm.runInContext("submitAction('R-20261226-010')", ctx);
+await new Promise((r) => setImmediate(r));
+const nqRec = saved().filter((r) => r.workOrderNo === 'R-20261226-010')[0];
+expect(nqRec && nqRec.feedback.status === '维保策略' && nqRec.feedback.actionType === '维保计划更新', '正常损耗类应流转到维保策略出口');
+expect(el('fbStats').innerHTML.includes('41.7%'), '非质量分流出闭环率应重算为 5/12 = 41.7%');
 
 console.log('\n=== SPEC-14 质量与产品反哺页面 ===');
 if (errs.length) {
@@ -119,5 +161,5 @@ if (errs.length) {
   errs.forEach((e) => console.log('   - ' + e));
   process.exitCode = 1;
 } else {
-  console.log('✓ 统计口径 / 双视角 / 状态机护栏 / 闭环率重算 — ALL GREEN');
+  console.log('✓ 口径护栏 / 归因分流 / 双视角 / 分类型状态机 / 动作枚举 / 筛选 — ALL GREEN');
 }
