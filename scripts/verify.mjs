@@ -157,7 +157,7 @@ gate('spec-diff', (errs) => {
   }
   for (const [f, syms] of [
     ['records.html', ['fetchServiceRecords', '导出 CSV', '已归档工单', "id=\"fAction\"", "id=\"fFaultClass\"", 'faultClassBadge', 'FEEDBACK_ACTION_TYPES']],
-    ['feedback.html', ['fetchFeedbackStats', 'updateFeedbackAction', '统计口径护栏', '质量工程师视角', '产品经理视角', 'fbActionFilter', 'fbClassFilter', 'BOARD_ROWS', '非研发分流', "id=\"afType\"", 'FEEDBACK_DEFAULT_ACTION']],
+    ['feedback.html', ['fetchFeedbackStats', 'updateFeedbackAction', '统计口径护栏', '质量工程师视角', '产品经理视角', 'fbActionFilter', 'fbClassFilter', 'BOARD_ROWS', '非研发分流', "id=\"afType\"", 'FEEDBACK_DEFAULT_ACTION', 'fbTabQuality', 'fbTabNonQuality', 'setBoardTab', 'fb-board-tabs']],
     ['aftersales.html', ['createServiceRecord', 'woNoInput', 'archiveCurrentRecord', 'faultClassPickerHtml', 'pickFaultClass', 'cfFaultClass', '归因分类（确认前必选']],
   ]) {
     const c = read(f);

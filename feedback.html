@@ -27,6 +27,11 @@
 .board-item .bi-no{font-family:var(--font-mono);font-weight:600;color:var(--primary)}
 .board-item .bi-rc{margin:4px 0;color:var(--text);line-height:1.4}
 .board-item .bi-meta{font-size:11px;color:var(--text-sub)}
+.fb-board-tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.fb-board-tabs .btn{font-size:12px;padding:7px 12px;display:inline-flex;align-items:center;gap:6px}
+.fb-board-tabs .tab-cnt{font-family:var(--font-mono);font-size:11px;padding:1px 6px;border-radius:10px;background:rgba(148,163,184,.18)}
+.fb-board-tabs .btn-primary .tab-cnt{background:rgba(255,255,255,.22)}
+.fb-board-tabs .btn-ghost .tab-cnt{background:rgba(148,163,184,.18)}
 .fb-board-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px;font-size:12px;color:var(--text-sub)}
 .fb-board-bar select{padding:6px 9px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);color:var(--text);font-size:12px;font-family:inherit}
 .fb-form{margin-top:10px;padding:10px;border:1px solid var(--primary);border-radius:var(--radius-sm);background:rgba(59,130,246,.04)}
@@ -66,6 +71,10 @@
   <section class="card" style="margin-top:16px">
     <div class="card-header"><h3>反哺分流看板</h3><span class="badge badge-blue">SPEC-14</span></div>
     <div class="card-body">
+      <div class="fb-board-tabs">
+        <button class="btn btn-primary" id="fbTabQuality" type="button" onclick="setBoardTab('quality')">研发反哺闭环 · 仅「产品质量问题」<span class="tab-cnt" id="fbTabQualityCnt">0</span></button>
+        <button class="btn btn-ghost" id="fbTabNonQuality" type="button" onclick="setBoardTab('nonquality')">非研发分流 · 客户操作不当 / 正常损耗 / 外部环境<span class="tab-cnt" id="fbTabNonQualityCnt">0</span></button>
+      </div>
       <div class="fb-board-bar">
         <span>筛选：</span>
         <select id="fbClassFilter" onchange="onBoardFilter()"><option value="">全部归因分类</option></select>
@@ -84,7 +93,7 @@
 <script src="service-records-data.js"></script>
 <script src="api.js"></script>
 <script>
-var FB = { perspective: 'quality', stats: null, records: [], formWo: null, actionFilter: '', classFilter: '' };
+var FB = { perspective: 'quality', boardTab: 'quality', stats: null, records: [], formWo: null, actionFilter: '', classFilter: '' };
 
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -205,41 +214,69 @@ function visibleRecords() {
 function onBoardFilter() {
   FB.classFilter = document.getElementById('fbClassFilter').value;
   FB.actionFilter = document.getElementById('fbActionFilter').value;
+  if (FB.classFilter) FB.boardTab = FB.classFilter === 'quality' ? 'quality' : 'nonquality';
   renderBoard();
 }
 
 function onActionFilter() { onBoardFilter(); }
+
+function setBoardTab(key) {
+  if (key !== 'quality' && key !== 'nonquality') return;
+  FB.boardTab = key;
+  if (FB.classFilter) {
+    var cfIsQuality = FB.classFilter === 'quality';
+    if ((key === 'quality') !== cfIsQuality) {
+      FB.classFilter = '';
+      document.getElementById('fbClassFilter').value = '';
+    }
+  }
+  FB.formWo = null;
+  renderBoard();
+}
 
 function renderBoard() {
   var visible = visibleRecords();
   document.getElementById('fbFilterHint').textContent = (FB.classFilter || FB.actionFilter)
     ? '显示 ' + visible.length + ' / ' + FB.records.length + ' 条（统计口径仍为全量已归档工单）'
     : '';
-  document.getElementById('fbBoard').innerHTML = BOARD_ROWS.map(function (row) {
-    var inRow = visible.filter(function (r) {
-      var cls = recordFaultClass(r);
-      return row.key === 'quality' ? cls === 'quality' : cls !== 'quality';
-    });
-    var cols = row.cols.map(function (s) {
-      var items = inRow.filter(function (r) { return ((r.feedback && r.feedback.status) || '待分流') === s; });
-      return '<div class="board-col"><h4>' + esc(s) + '<span class="cnt">' + items.length + '</span></h4>' +
-        items.map(function (r) {
-          var cur = (r.feedback && r.feedback.status) || '待分流';
-          var cls = recordFaultClass(r);
-          var nexts = nextStatusesFor(r);
-          return '<div class="board-item"><div class="bi-no">' + esc(r.workOrderNo) + ' ' + statusBadge(cur) + '</div>' +
-            '<div class="bi-rc">' + esc(r.confirmedRootCause) + '</div>' +
-            '<div class="bi-meta">' + faultClassBadge(cls) + ' 责任人：' + esc((r.feedback && r.feedback.owner) || '待指派') +
-            ' · 动作：' + esc((r.feedback && r.feedback.actionType) || '待填写') + '</div>' +
-            (nexts.length
-              ? '<button class="btn btn-ghost" style="margin-top:8px;padding:5px 9px;font-size:11px" type="button" onclick="openAction(\'' + esc(r.workOrderNo) + '\')">推进状态</button>'
-              : '<div class="bi-meta" style="margin-top:8px">已闭环 · ' + esc((FAULT_CLASS_META[cls] || {}).route || '') + '</div>') +
-            (FB.formWo === r.workOrderNo ? actionForm(r, cur) : '') +
-            '</div>';
-        }).join('') + '</div>';
-    }).join('');
-    return '<div class="fb-row-title">' + esc(row.title) + '</div><div class="fb-board">' + cols + '</div>';
+  var rowKey = FB.boardTab === 'nonquality' ? 'nonquality' : 'quality';
+  var qCount = visible.filter(function (r) { return recordFaultClass(r) === 'quality'; }).length;
+  var nqCount = visible.length - qCount;
+  // 当前侧被筛空、另一侧仍有数据时自动切到有数据的一侧（归因分类筛选下不切，避免偏离用户显式选择）
+  if (!FB.classFilter && ((rowKey === 'quality' && qCount === 0 && nqCount > 0) || (rowKey === 'nonquality' && nqCount === 0 && qCount > 0))) {
+    rowKey = rowKey === 'quality' ? 'nonquality' : 'quality';
+    FB.boardTab = rowKey;
+  }
+  var tabQ = document.getElementById('fbTabQuality');
+  var tabN = document.getElementById('fbTabNonQuality');
+  tabQ.className = rowKey === 'quality' ? 'btn btn-primary' : 'btn btn-ghost';
+  tabN.className = rowKey === 'nonquality' ? 'btn btn-primary' : 'btn btn-ghost';
+  document.getElementById('fbTabQualityCnt').textContent = qCount;
+  document.getElementById('fbTabNonQualityCnt').textContent = nqCount;
+  var row = BOARD_ROWS.filter(function (x) { return x.key === rowKey; })[0] || BOARD_ROWS[0];
+  var inRow = visible.filter(function (r) {
+    var cls = recordFaultClass(r);
+    return row.key === 'quality' ? cls === 'quality' : cls !== 'quality';
+  });
+  var cols = row.cols.map(function (s) {
+    var items = inRow.filter(function (r) { return ((r.feedback && r.feedback.status) || '待分流') === s; });
+    return '<div class="board-col"><h4>' + esc(s) + '<span class="cnt">' + items.length + '</span></h4>' +
+      items.map(function (r) {
+        var cur = (r.feedback && r.feedback.status) || '待分流';
+        var cls = recordFaultClass(r);
+        var nexts = nextStatusesFor(r);
+        return '<div class="board-item"><div class="bi-no">' + esc(r.workOrderNo) + ' ' + statusBadge(cur) + '</div>' +
+          '<div class="bi-rc">' + esc(r.confirmedRootCause) + '</div>' +
+          '<div class="bi-meta">' + faultClassBadge(cls) + ' 责任人：' + esc((r.feedback && r.feedback.owner) || '待指派') +
+          ' · 动作：' + esc((r.feedback && r.feedback.actionType) || '待填写') + '</div>' +
+          (nexts.length
+            ? '<button class="btn btn-ghost" style="margin-top:8px;padding:5px 9px;font-size:11px" type="button" onclick="openAction(\'' + esc(r.workOrderNo) + '\')">推进状态</button>'
+            : '<div class="bi-meta" style="margin-top:8px">已闭环 · ' + esc((FAULT_CLASS_META[cls] || {}).route || '') + '</div>') +
+          (FB.formWo === r.workOrderNo ? actionForm(r, cur) : '') +
+          '</div>';
+      }).join('') + '</div>';
   }).join('');
+  document.getElementById('fbBoard').innerHTML = '<div class="fb-row-title">' + esc(row.title) + '</div><div class="fb-board">' + cols + '</div>';
 }
 
 function actionForm(r, cur) {
