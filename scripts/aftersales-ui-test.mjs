@@ -86,14 +86,24 @@ expect((result().match(/验证方法/g) || []).length === 3, '每条候选必须
 expect(!result().includes('处置步骤'), '未确认根因前不得输出处置建议');
 
 const savedRecords = () => JSON.parse(ls.get('rag_service_records') || '[]');
+expect(result().includes('归因分类（确认前必选，决定反哺流向）'), '根因分析区应展示归因分类选择');
 const beforeConfirm = savedRecords().length;
 await vm.runInContext('confirmRank(2)', ctx);
 await new Promise((r) => setImmediate(r));
+expect(vm.runInContext('AS.confirmedRank', ctx) === null, '未选归因分类不得完成确认');
+expect(document.getElementById('fcError').style.display === 'block' || result().includes('请先选择归因分类'), '未选归因分类应给出提示');
+expect(savedRecords().length === beforeConfirm, '未选归因分类不得归档记录');
+await vm.runInContext('pickFaultClass("quality")', ctx);
+expect(result().includes('fc-opt active'), '选中归因分类应高亮');
+await vm.runInContext('confirmRank(2)', ctx);
+await new Promise((r) => setImmediate(r));
 expect(result().includes('处置步骤'), '确认后应展示处置建议');
+expect(result().includes('产品质量问题 → 进入研发反哺'), '④ 应说明质量问题进入研发反哺');
 expect(result().includes('已归档 ·'), '④ 应显示工单归档回执');
 expect(savedRecords().length === beforeConfirm + 1, '确认根因后应新增一条工单记录');
 const archived = savedRecords().slice(-1)[0];
 expect(archived.confirmedRank === 2 && archived.confirmMode === 'kb' && !!archived.verifyEvidence, '归档记录应含已确认排名、来源与验证依据');
+expect(archived.faultClass === 'quality', '归档记录应带归因分类 faultClass');
 expect(archived.feedback.status === '待分流', '归档记录反哺状态应初始为待分流');
 expect(result().includes('对应根因 #2'), '处置建议应对应已确认根因 #2');
 expect(result().includes('推荐备件'), '处置建议应含推荐备件');
@@ -143,6 +153,12 @@ document.getElementById('cfRootCause').value = '门机编码器线缆压伤导�
 document.getElementById('cfVerifyEvidence').value = '排除 #1/#2 后拆检发现线缆压伤，替换后故障消失';
 document.getElementById('cfVerifyType').value = 'disassemble';
 document.getElementById('cfRefRank').value = '1';
+expect(result().includes('cfFaultClass'), '人工归因表单应含归因分类必选下拉');
+document.getElementById('cfFaultClass').value = '';
+await vm.runInContext('confirmCustom()', ctx);
+await new Promise((r) => setImmediate(r));
+expect(vm.runInContext('AS.confirmedRank', ctx) === null && document.getElementById('cfError').textContent.includes('归因分类'), '人工归因未选归因分类应阻断');
+document.getElementById('cfFaultClass').value = 'quality';
 await vm.runInContext('confirmCustom()', ctx);
 await new Promise((r) => setImmediate(r));
 expect(vm.runInContext('AS.confirmedRank', ctx) === 'custom', '填齐后应进入人工归因状态');
@@ -157,12 +173,23 @@ expect(!step4Html().includes('src-link'), '人工归因处置分支不得冒充�
 expect(!result().includes('验证并确认') && !result().includes('conf-bar'), '人工归因卡片不应出现候选确认按钮与置信度条');
 expect(result().includes('仅可参考候选 #1'), '选择参考候选应给出差异提示');
 const manualRec = savedRecords().filter((r) => r.confirmMode === 'custom' && r.confirmedRootCause.indexOf('门机编码器线缆压伤') > -1)[0];
-expect(!!manualRec && manualRec.verifyType === 'disassemble' && !!manualRec.verifyEvidence && manualRec.feedback.status === '待分流', '人工归因应归档含验证依据的独立工单记录');
+expect(!!manualRec && manualRec.verifyType === 'disassemble' && !!manualRec.verifyEvidence && manualRec.feedback.status === '待分流' && manualRec.faultClass === 'quality', '人工归因应归档含验证依据与归因分类的独立工单记录');
 
 await vm.runInContext('jumpStep(3)', ctx);
 expect((result().match(/已现场确认/g) || []).length === 1, '回看根因只显示人工归因卡片');
 await vm.runInContext('resetDiag()', ctx);
 expect(vm.runInContext('AS.custom', ctx) === null && vm.runInContext('AS.confirmedRank', ctx) === null, '重新诊断应清空人工归因状态');
+// 非质量类（正常损耗）归档后流向服务/维保出口，不进入研发反哺
+await vm.runInContext('runFrom("上电报 Err23，电机抖动", "VFD", "WO")', ctx);
+document.getElementById('woNoInput').value = 'WO-20261230-950';
+await vm.runInContext('pickFaultClass("wear")', ctx);
+await vm.runInContext('confirmRank(1)', ctx);
+await new Promise((r) => setImmediate(r));
+const wearRec = savedRecords().filter((r) => r.workOrderNo === 'WO-20261230-950')[0];
+expect(!!wearRec && wearRec.faultClass === 'wear', '非质量类归档应记录 faultClass=wear');
+expect(result().includes('不进入研发反哺') && result().includes('维保策略'), '④ 应提示非质量问题不进研发反哺并给出分流去向');
+expect(result().includes('分流看板'), '非质量类归档回执链接文案应为分流看板');
+
 const beforeMiss = savedRecords().length;
 await vm.runInContext('runFrom("zzqx-9999-nomatch", "VFD", "WO")', ctx);
 expect(result().includes('未检索到知识库依据'), '未命中应显示统一兜底');
@@ -174,5 +201,5 @@ if (errs.length) {
   errs.forEach((e) => console.log('   - ' + e));
   process.exitCode = 1;
 } else {
-  console.log('✓ 未确认锁处置 / 确认跳处置 / 回看仅已确认 / 未命中兜底 / 人工归因护栏 — ALL GREEN');
+  console.log('✓ 未确认锁处置 / 归因分类必选 / 确认跳处置 / 回看仅已确认 / 未命中兜底 / 人工归因护栏 / 非质量分流 — ALL GREEN');
 }

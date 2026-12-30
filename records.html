@@ -38,7 +38,7 @@
 <main class="page-body">
   <div class="as-intro">
     <h1>售后诊断记录（工单级）</h1>
-    <p>每条记录以工单号（WO 现场服务 / R- 寄回维修）为主键，仅收纳已按验证方法现场确认根因的诊断结果；同号复测更新原记录，不重复计数。</p>
+    <p>每条记录以工单号（WO 现场服务 / R- 寄回维修）为主键，仅收纳已按验证方法现场确认根因的诊断结果；同号复测更新原记录，不重复计数。归档时须标注归因分类：只有产品质量问题进入研发反哺，客户操作不当、正常损耗、外部环境分流至服务告知 / 维保策略 / 现场整改。</p>
   </div>
 
   <div class="stat-row" id="recStats"></div>
@@ -48,6 +48,7 @@
     <div class="card-body">
       <div class="rec-toolbar">
         <select class="select" id="fWo"><option value="">全部工单类型</option><option value="WO">现场服务 WO</option><option value="R-">寄回维修 R-</option></select>
+        <select class="select" id="fFaultClass"><option value="">全部归因分类</option></select>
         <select class="select" id="fCat"><option value="">全部设备</option><option value="VFD">变频器</option><option value="ELV">电梯控制柜</option><option value="PLC">PLC</option></select>
         <select class="select" id="fMode"><option value="">全部根因来源</option><option value="kb">知识库确认</option><option value="custom">人工归因</option></select>
         <select class="select" id="fStatus"><option value="">全部反哺状态</option><option value="待分流">待分流</option><option value="质量评审">质量评审</option><option value="产品立项">产品立项</option><option value="验证关闭">验证关闭</option></select>
@@ -60,7 +61,7 @@
       <div style="overflow-x:auto">
         <table class="rec-table">
           <thead><tr>
-            <th>工单号</th><th>类型</th><th>设备</th><th>报修现象</th><th>部件定位</th><th>已确认根因</th><th>来源</th><th>验证档位</th><th>工程师 / 时间</th><th>反哺状态</th>
+            <th>工单号</th><th>类型</th><th>设备</th><th>归因分类</th><th>报修现象</th><th>部件定位</th><th>已确认根因</th><th>来源</th><th>验证档位</th><th>工程师 / 时间</th><th>分流状态</th>
           </tr></thead>
           <tbody id="recRows"></tbody>
         </table>
@@ -86,13 +87,20 @@ function esc(s) {
 }
 
 function statusBadge(s) {
-  var m = { '待分流': 'badge-gray', '质量评审': 'badge-orange', '产品立项': 'badge-purple', '验证关闭': 'badge-green' };
+  var m = { '待分流': 'badge-gray', '质量评审': 'badge-orange', '产品立项': 'badge-purple', '验证关闭': 'badge-green', '服务告知': 'badge-blue', '维保策略': 'badge-blue', '现场整改': 'badge-blue' };
   return '<span class="badge ' + (m[s] || 'badge-gray') + '">' + esc(s || '待分流') + '</span>';
+}
+
+function faultClassBadge(cls) {
+  var m = { quality: 'badge-blue', operation: 'badge-orange', wear: 'badge-gray', environment: 'badge-purple' };
+  var meta = FAULT_CLASS_META[cls] || FAULT_CLASS_META.quality;
+  return '<span class="badge ' + (m[cls] || 'badge-gray') + '">' + esc(meta.label) + '</span>';
 }
 
 function filters() {
   return {
     workOrderType: document.getElementById('fWo').value,
+    faultClass: document.getElementById('fFaultClass').value,
     category: document.getElementById('fCat').value,
     confirmMode: document.getElementById('fMode').value,
     status: document.getElementById('fStatus').value,
@@ -112,19 +120,20 @@ async function loadRecords() {
 }
 
 function renderStats(all) {
-  var custom = all.filter(function (r) { return r.confirmMode === 'custom'; }).length;
+  var quality = all.filter(function (r) { return recordFaultClass(r) === 'quality'; }).length;
+  var nonQuality = all.length - quality;
   var pending = all.filter(function (r) { return !r.feedback || r.feedback.status === '待分流'; }).length;
   document.getElementById('recStats').innerHTML =
     '<div class="stat-card blue plain fade-in"><div class="stat-value">' + all.length + '</div><div class="stat-label">已归档工单</div></div>' +
-    '<div class="stat-card green plain fade-in"><div class="stat-value">' + (all.length - custom) + '</div><div class="stat-label">知识库确认</div></div>' +
-    '<div class="stat-card orange plain fade-in"><div class="stat-value">' + custom + '</div><div class="stat-label">人工归因 · 知识库盲区</div></div>' +
-    '<div class="stat-card purple plain fade-in"><div class="stat-value">' + pending + '</div><div class="stat-label">待分流反哺</div></div>';
+    '<div class="stat-card green plain fade-in"><div class="stat-value">' + quality + '</div><div class="stat-label">产品质量问题 → 研发反哺</div></div>' +
+    '<div class="stat-card orange plain fade-in"><div class="stat-value">' + nonQuality + '</div><div class="stat-label">非质量分流（操作 / 损耗 / 环境）</div></div>' +
+    '<div class="stat-card purple plain fade-in"><div class="stat-value">' + pending + '</div><div class="stat-label">待分流</div></div>';
 }
 
 function renderRows() {
   var box = document.getElementById('recRows');
   if (!REC.rows.length) {
-    box.innerHTML = '<tr><td colspan="10"><div class="empty-state">当前筛选下无诊断记录；在「售后诊断」页按验证方法确认根因后自动归档。</div></td></tr>';
+    box.innerHTML = '<tr><td colspan="11"><div class="empty-state">当前筛选下无诊断记录；在「售后诊断」页按验证方法确认根因后自动归档。</div></td></tr>';
     return;
   }
   box.innerHTML = REC.rows.map(function (r) {
@@ -134,6 +143,7 @@ function renderRows() {
       '<td class="rec-no">' + esc(r.workOrderNo) + '</td>' +
       '<td>' + esc(r.workOrderType === 'R-' ? '寄回维修 R-' : '现场服务 WO') + '</td>' +
       '<td>' + esc(r.categoryLabel || r.category || '—') + '</td>' +
+      '<td>' + faultClassBadge(r.faultClass) + '</td>' +
       '<td class="rec-clamp" title="' + esc((r.phenomena || []).join('；')) + '">' + esc((r.phenomena || []).join('；')) + '</td>' +
       '<td class="rec-clamp">' + esc(r.locatedPart) + '</td>' +
       '<td class="rec-clamp">' + esc(r.confirmedRootCause) + '</td>' +
@@ -158,6 +168,7 @@ function renderDetail() {
     '<div class="card"><div class="card-header"><h3>记录详情 · ' + esc(r.workOrderNo) + '</h3>' +
     statusBadge(fb.status) + '</div><div class="card-body">' +
     '<div class="rec-detail-grid">' +
+    kv('归因分类 / 反哺流向', faultClassLabel(r.faultClass || 'quality') + ' · 流向「' + (FAULT_CLASS_META[r.faultClass || 'quality'] || FAULT_CLASS_META.quality).route + '」') +
     kv('报修现象', (r.phenomena || []).join('；')) +
     kv('部件定位', r.locatedPart) +
     kv('已确认根因', r.confirmedRootCause) +
@@ -178,10 +189,11 @@ function kv(k, v) {
 }
 
 function exportCsv() {
-  var head = ['工单号','工单类型','设备类别','报修现象','部件定位','已确认根因','根因来源','验证依据','验证档位','工程师','归档时间','反哺状态','责任人','反哺动作'];
+  var head = ['工单号','工单类型','设备类别','归因分类','反哺流向','报修现象','部件定位','已确认根因','根因来源','验证依据','验证档位','工程师','归档时间','分流状态','责任人','分流动作'];
   var lines = [head.join(',')];
   REC.rows.forEach(function (r) {
-    var cells = [r.workOrderNo, r.workOrderType, r.categoryLabel || r.category, (r.phenomena || []).join('；'),
+    var cls = recordFaultClass(r);
+    var cells = [r.workOrderNo, r.workOrderType, r.categoryLabel || r.category, faultClassLabel(cls), FAULT_CLASS_META[cls].route, (r.phenomena || []).join('；'),
       r.locatedPart, r.confirmedRootCause, r.confirmMode === 'custom' ? '人工归因' : '知识库',
       r.verifyEvidence, r.verifyType === 'disassemble' ? '拆机量测' : '上电/目检',
       r.engineer, r.createdAt, r.feedback && r.feedback.status, r.feedback && r.feedback.owner, r.feedback && r.feedback.actionType];
@@ -202,10 +214,12 @@ async function resetDemoRecords() {
 
 async function init() {
   document.getElementById('appNav').innerHTML = renderNav('records');
+  document.getElementById('fFaultClass').innerHTML = '<option value="">全部归因分类</option>' +
+    FAULT_CLASSES.map(function (c) { return '<option value="' + c + '">' + esc(FAULT_CLASS_META[c].label) + '</option>'; }).join('');
   document.getElementById('fAction').innerHTML = '<option value="">全部动作类型</option>' +
     '<option value="__empty__">待填写</option>' +
     FEEDBACK_ACTION_TYPES.map(function (t) { return '<option value="' + esc(t) + '">' + esc(t) + '</option>'; }).join('');
-  ['fWo', 'fCat', 'fMode', 'fStatus', 'fAction', 'fKw'].forEach(function (id) {
+  ['fWo', 'fCat', 'fFaultClass', 'fMode', 'fStatus', 'fAction', 'fKw'].forEach(function (id) {
     var el = document.getElementById(id);
     el.onchange = loadRecords;
     if (id === 'fKw') el.oninput = loadRecords;

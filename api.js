@@ -309,14 +309,39 @@ async function aftersalesConfirmCustom(payload) {
 
 // ===== SPEC-13 / SPEC-14 诊断记录留存与质量反哺 =====
 var RECORD_STORAGE_KEY = 'rag_service_records';
-var FEEDBACK_STATUSES = ['待分流', '质量评审', '产品立项', '验证关闭'];
-var FEEDBACK_ACTION_TYPES = ['批次排查', '供应商失效分析', '复测验证', '设计变更', '工艺卡补强', '指导书修订', '知识库补充', '验证闭环'];
-var FEEDBACK_DEFAULT_ACTION = { '质量评审': '批次排查', '产品立项': '设计变更', '验证关闭': '验证闭环' };
-var FEEDBACK_TRANSITIONS = {
-  '待分流': ['质量评审', '产品立项', '验证关闭'],
-  '质量评审': ['产品立项', '验证关闭'],
-  '产品立项': ['验证关闭'],
-  '验证关闭': []
+// 归因分类：反哺前置分流。只有 quality 进研发反哺，其余走服务/维保/现场出口
+var FAULT_CLASSES = ['quality', 'operation', 'wear', 'environment'];
+var FAULT_CLASS_META = {
+  quality: { label: '产品质量问题', short: '质量', route: '研发反哺', desc: '设计 / 工艺 / 器件 / 供应商失效' },
+  operation: { label: '客户操作不当', short: '操作', route: '服务告知', desc: '安装接线 / 参数设置 / 使用方式' },
+  wear: { label: '正常损耗', short: '损耗', route: '维保策略', desc: '易损件到寿 / 磨损 / 老化' },
+  environment: { label: '外部环境', short: '环境', route: '现场整改', desc: '供电 / 粉尘 / 温湿度 / 第三方' }
+};
+var FEEDBACK_STATUSES = ['待分流', '质量评审', '产品立项', '验证关闭', '服务告知', '维保策略', '现场整改'];
+var FEEDBACK_TERMINAL = ['验证关闭', '服务告知', '维保策略', '现场整改'];
+var FEEDBACK_TRANSITIONS_BY_CLASS = {
+  quality: { '待分流': ['质量评审', '产品立项', '验证关闭'], '质量评审': ['产品立项', '验证关闭'], '产品立项': ['验证关闭'], '验证关闭': [] },
+  operation: { '待分流': ['服务告知'], '服务告知': [] },
+  wear: { '待分流': ['维保策略'], '维保策略': [] },
+  environment: { '待分流': ['现场整改'], '现场整改': [] }
+};
+var FEEDBACK_TRANSITIONS = FEEDBACK_TRANSITIONS_BY_CLASS.quality;
+var FEEDBACK_ACTION_TYPES = ['批次排查', '供应商失效分析', '复测验证', '设计变更', '工艺卡补强', '指导书修订', '知识库补充', '验证闭环', '客户告知', '操作培训', '维保计划更新', '备件策略', '现场整改告知'];
+var FEEDBACK_ACTION_BY_STATUS = {
+  '质量评审': ['批次排查', '供应商失效分析', '复测验证'],
+  '产品立项': ['设计变更', '工艺卡补强', '指导书修订', '知识库补充'],
+  '验证关闭': ['验证闭环'],
+  '服务告知': ['客户告知', '操作培训'],
+  '维保策略': ['维保计划更新', '备件策略'],
+  '现场整改': ['现场整改告知']
+};
+var FEEDBACK_DEFAULT_ACTION = {
+  '质量评审': '批次排查',
+  '产品立项': '设计变更',
+  '验证关闭': '验证闭环',
+  '服务告知': '客户告知',
+  '维保策略': '维保计划更新',
+  '现场整改': '现场整改告知'
 };
 
 function recordSeed() {
@@ -348,22 +373,40 @@ function recordNow() {
     ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
 }
 
+function recordFaultClass(r) {
+  var f = r && r.faultClass;
+  return FAULT_CLASSES.indexOf(f) > -1 ? f : 'quality';
+}
+
+function faultClassLabel(cls) {
+  return (FAULT_CLASS_META[cls] || FAULT_CLASS_META.quality).label;
+}
+
+function nextStatusesFor(record) {
+  var cls = recordFaultClass(record);
+  var table = FEEDBACK_TRANSITIONS_BY_CLASS[cls] || {};
+  var cur = (record && record.feedback && record.feedback.status) || '待分流';
+  return (table[cur] || []).slice();
+}
+
 // 纯函数：记录规范化与必填校验（mock/http 共用）
 function normalizeServiceRecord(payload, existing, now) {
   var p = payload || {};
+  var prev = existing || {};
   var no = String(p.workOrderNo || '').trim();
   var rc = String(p.confirmedRootCause || '').trim();
   var ev = String(p.verifyEvidence || '').trim();
   var wot = String(p.workOrderType || '').trim();
-  if (!no || !rc || !ev || (wot !== 'WO' && wot !== 'R-')) {
-    return { ok: false, code: 400, error: '工单号、工单类型、已确认根因与现场验证依据均为必填' };
+  var fc = String(p.faultClass || prev.faultClass || '').trim();
+  if (!no || !rc || !ev || (wot !== 'WO' && wot !== 'R-') || FAULT_CLASSES.indexOf(fc) === -1) {
+    return { ok: false, code: 400, error: '工单号、工单类型、归因分类、已确认根因与现场验证依据均为必填' };
   }
   var ts = now || recordNow();
-  var prev = existing || {};
   var mode = p.confirmMode === 'custom' ? 'custom' : 'kb';
   var rec = {
     workOrderNo: no,
     workOrderType: wot,
+    faultClass: fc,
     category: String(p.category || prev.category || ''),
     categoryLabel: String(p.categoryLabel || prev.categoryLabel || ''),
     phenomena: Array.isArray(p.phenomena) ? p.phenomena.slice() : (prev.phenomena || []),
@@ -393,6 +436,7 @@ function filterServiceRecords(list, filters) {
     if (f.category && r.category !== f.category) return false;
     if (f.confirmMode && r.confirmMode !== f.confirmMode) return false;
     if (f.status && (!r.feedback || r.feedback.status !== f.status)) return false;
+    if (f.faultClass && recordFaultClass(r) !== f.faultClass) return false;
     if (f.actionType === '__empty__') {
       if (r.feedback && r.feedback.actionType) return false;
     } else if (f.actionType && (!r.feedback || r.feedback.actionType !== f.actionType)) return false;
@@ -421,22 +465,46 @@ function _topBy(list, field, limit) {
 }
 
 // 纯函数：统计聚合（仅基于已确认根因的 ServiceRecord）
+// 口径护栏：质量/研发指标只算产品质量类；客户操作 / 正常损耗 / 外部环境仅做认因分流与线索，不进研发立项
 function aggregateFeedbackStats(list) {
   var rows = list || [];
   var total = rows.length;
+  var qualityRows = rows.filter(function (r) { return recordFaultClass(r) === 'quality'; });
+  var nonQualityRows = rows.filter(function (r) { return recordFaultClass(r) !== 'quality'; });
+  var qTotal = qualityRows.length;
+  var nqTotal = nonQualityRows.length;
   var kbCount = rows.filter(function (r) { return r.confirmMode === 'kb'; }).length;
   var customCount = total - kbCount;
   var woCount = rows.filter(function (r) { return r.workOrderType === 'WO'; }).length;
-  var rCount = total - woCount;
   var disCount = rows.filter(function (r) { return r.verifyType === 'disassemble'; }).length;
+
+  var classCount = {};
+  FAULT_CLASSES.forEach(function (c) { classCount[c] = 0; });
+  rows.forEach(function (r) { classCount[recordFaultClass(r)]++; });
+  var faultClassDist = FAULT_CLASSES.map(function (k) {
+    return {
+      key: k,
+      label: FAULT_CLASS_META[k].label,
+      route: FAULT_CLASS_META[k].route,
+      desc: FAULT_CLASS_META[k].desc,
+      count: classCount[k],
+      ratio: _ratio(classCount[k], total)
+    };
+  });
+
   var statusCount = {};
   FEEDBACK_STATUSES.forEach(function (s) { statusCount[s] = 0; });
   rows.forEach(function (r) {
     var s = r.feedback && r.feedback.status;
     if (s && statusCount[s] != null) statusCount[s]++;
   });
+  var terminalCount = 0;
+  FEEDBACK_TERMINAL.forEach(function (s) { terminalCount += statusCount[s]; });
+  var qualityClosed = statusCount['验证关闭'];
+  var nonQualityClosed = terminalCount - qualityClosed;
+
   var rcMap = {};
-  rows.forEach(function (r) {
+  qualityRows.forEach(function (r) {
     if (!rcMap[r.confirmedRootCause]) rcMap[r.confirmedRootCause] = { key: r.confirmedRootCause, count: 0, categories: {} };
     rcMap[r.confirmedRootCause].count++;
     if (r.category) rcMap[r.confirmedRootCause].categories[r.category] = true;
@@ -447,8 +515,9 @@ function aggregateFeedbackStats(list) {
       return { key: k, count: rcMap[k].count, categories: Object.keys(rcMap[k].categories).sort() };
     })
     .sort(function (a, b) { return b.count - a.count || a.key.localeCompare(b.key, 'zh-CN'); });
+
   var matMap = {};
-  rows.forEach(function (r) {
+  qualityRows.forEach(function (r) {
     var k = (r.category || '未知') + '|' + (r.locatedPart || '未知');
     matMap[k] = (matMap[k] || 0) + 1;
   });
@@ -456,27 +525,36 @@ function aggregateFeedbackStats(list) {
     var parts = k.split('|');
     return { category: parts[0], part: parts[1], count: matMap[k] };
   }).sort(function (a, b) { return b.count - a.count || a.category.localeCompare(b.category, 'zh-CN'); });
+
   return {
     total: total,
+    qualityCount: qTotal,
+    nonQualityCount: nqTotal,
+    qualityShare: _ratio(qTotal, total),
+    nonQualityShare: _ratio(nqTotal, total),
+    faultClassDist: faultClassDist,
     kbCount: kbCount,
     customCount: customCount,
     kbBlindSpotRate: _ratio(customCount, total),
     woCount: woCount,
-    rCount: rCount,
+    rCount: total - woCount,
     disassembleRate: _ratio(disCount, total),
-    rootCauseTop: _topBy(rows, 'confirmedRootCause', 6),
-    partTop: _topBy(rows, 'locatedPart', 6),
-    categoryPartMatrix: matrix,
-    phenomenaTop: _topBy(rows.map(function (r) {
-      return { name: (r.phenomena || []).join('；'), locatedPart: r.locatedPart };
+    qualityRootCauseTop: _topBy(qualityRows, 'confirmedRootCause', 6),
+    qualityPartTop: _topBy(qualityRows, 'locatedPart', 6),
+    qualityPhenomenaTop: _topBy(qualityRows.map(function (r) {
+      return { name: (r.phenomena || []).join('；') };
     }), 'name', 6),
+    categoryPartMatrix: matrix,
     repeatAlerts: repeatAlerts,
+    nonQualityTop: _topBy(nonQualityRows, 'confirmedRootCause', 6),
     feedbackStatusCount: statusCount,
-    closureRate: _ratio(statusCount['验证关闭'], total)
+    closureRate: _ratio(terminalCount, total),
+    qualityClosureRate: _ratio(qualityClosed, qTotal),
+    nonQualityCloseRate: _ratio(nonQualityClosed, nqTotal)
   };
 }
 
-// 纯函数：反哺状态机
+// 纯函数：反哺分流状态机（按归因分类分叉）
 function applyFeedbackAction(list, workOrderNo, payload, now) {
   var no = String(workOrderNo || '').trim();
   var p = payload || {};
@@ -484,15 +562,21 @@ function applyFeedbackAction(list, workOrderNo, payload, now) {
   var idx = -1;
   for (var i = 0; i < rows.length; i++) if (rows[i].workOrderNo === no) { idx = i; break; }
   if (idx === -1) return { ok: false, code: 404, error: '工单号不存在：' + no };
+  var cls = recordFaultClass(rows[idx]);
+  var table = FEEDBACK_TRANSITIONS_BY_CLASS[cls] || {};
   var cur = (rows[idx].feedback && rows[idx].feedback.status) || '待分流';
   var next = String(p.status || '').trim();
-  if (FEEDBACK_STATUSES.indexOf(next) === -1 || FEEDBACK_TRANSITIONS[cur].indexOf(next) === -1) {
-    return { ok: false, code: 400, error: '非法反哺流转：' + cur + ' → ' + (next || '空') };
+  var allowed = table[cur] || [];
+  if (allowed.indexOf(next) === -1) {
+    return { ok: false, code: 400, error: '按归因分类「' + FAULT_CLASS_META[cls].label + '」非法反哺流转：' + cur + ' → ' + (next || '空') };
   }
   var owner = String(p.owner || '').trim();
   if (!owner) return { ok: false, code: 400, error: '推进反哺状态必须填写责任人' };
-  var actionType = String(p.actionType || '').trim() || FEEDBACK_DEFAULT_ACTION[next];
-  if (FEEDBACK_ACTION_TYPES.indexOf(actionType) === -1) return { ok: false, code: 400, error: '动作类型必须从标准枚举中选择' };
+  var types = FEEDBACK_ACTION_BY_STATUS[next] || [];
+  var actionType = String(p.actionType || '').trim() || types[0] || '';
+  if (types.indexOf(actionType) === -1) {
+    return { ok: false, code: 400, error: '动作类型不在「' + next + '」允许范围：' + actionType };
+  }
   var ts = now || recordNow();
   var updated = JSON.parse(JSON.stringify(rows[idx]));
   updated.feedback = {
@@ -509,7 +593,7 @@ function applyFeedbackAction(list, workOrderNo, payload, now) {
 function recordQuery(filters) {
   var f = filters || {};
   var parts = [];
-  ['workOrderType', 'category', 'confirmMode', 'status', 'actionType', 'keyword'].forEach(function (k) {
+  ['workOrderType', 'category', 'confirmMode', 'status', 'faultClass', 'actionType', 'keyword'].forEach(function (k) {
     if (f[k]) parts.push(encodeURIComponent(k) + '=' + encodeURIComponent(f[k]));
   });
   return parts.length ? '?' + parts.join('&') : '';

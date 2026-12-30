@@ -152,13 +152,13 @@ gate('spec-diff', (errs) => {
   for (const sym of ['aftersalesCustomResponse', '人工归因必须填写根因描述与现场验证依据', 'mode: \'manual\'']) {
     if (!api.includes(sym)) errs.push(`api.js: 缺少人工归因契约要素 ${sym}（11 §4 / 12）`);
   }
-  for (const sym of ['RECORD_STORAGE_KEY', 'FEEDBACK_TRANSITIONS', 'FEEDBACK_ACTION_TYPES', 'FEEDBACK_DEFAULT_ACTION', 'normalizeServiceRecord', 'aggregateFeedbackStats', 'applyFeedbackAction', 'kbBlindSpotRate', 'closureRate', 'repeatAlerts']) {
+  for (const sym of ['RECORD_STORAGE_KEY', 'FEEDBACK_TRANSITIONS', 'FEEDBACK_ACTION_TYPES', 'FEEDBACK_DEFAULT_ACTION', 'FAULT_CLASSES', 'FAULT_CLASS_META', 'FEEDBACK_TRANSITIONS_BY_CLASS', 'FEEDBACK_ACTION_BY_STATUS', 'recordFaultClass', 'nextStatusesFor', 'normalizeServiceRecord', 'aggregateFeedbackStats', 'applyFeedbackAction', 'kbBlindSpotRate', 'qualityClosureRate', 'nonQualityCloseRate', 'repeatAlerts']) {
     if (!api.includes(sym)) errs.push(`api.js: 缺少记录与反哺契约要素 ${sym}（12 §3）`);
   }
   for (const [f, syms] of [
-    ['records.html', ['fetchServiceRecords', '导出 CSV', '已归档工单', "id=\"fAction\"", 'FEEDBACK_ACTION_TYPES']],
-    ['feedback.html', ['fetchFeedbackStats', 'updateFeedbackAction', '统计口径护栏', '质量工程师视角', '产品经理视角', 'fbActionFilter', "id=\"afType\"", 'FEEDBACK_DEFAULT_ACTION']],
-    ['aftersales.html', ['createServiceRecord', 'woNoInput', 'archiveCurrentRecord']],
+    ['records.html', ['fetchServiceRecords', '导出 CSV', '已归档工单', "id=\"fAction\"", "id=\"fFaultClass\"", 'faultClassBadge', 'FEEDBACK_ACTION_TYPES']],
+    ['feedback.html', ['fetchFeedbackStats', 'updateFeedbackAction', '统计口径护栏', '质量工程师视角', '产品经理视角', 'fbActionFilter', 'fbClassFilter', 'BOARD_ROWS', '非研发分流', "id=\"afType\"", 'FEEDBACK_DEFAULT_ACTION']],
+    ['aftersales.html', ['createServiceRecord', 'woNoInput', 'archiveCurrentRecord', 'faultClassPickerHtml', 'pickFaultClass', 'cfFaultClass', '归因分类（确认前必选']],
   ]) {
     const c = read(f);
     for (const s of syms) if (!c.includes(s)) errs.push(`${f}: 缺少 SPEC-13/14 要素 ${s}`);
@@ -260,18 +260,27 @@ gate('data-sync', (errs) => {
   if (!/aftersales-data\.js/.test(read('aftersales.html'))) errs.push('aftersales.html: 须引用生成数据文件 aftersales-data.js');
   // SPEC-13/14 诊断记录种子数据源校验
   const seeds = JSON.parse(read('service-records-seed.json'));
-  if (seeds.length !== 8) errs.push(`service-records-seed.json 应含 8 条脱敏种子，实际 ${seeds.length}`);
-  const STATUSES = new Set(['待分流', '质量评审', '产品立项', '验证关闭']);
+  if (seeds.length !== 12) errs.push(`service-records-seed.json 应含 12 条脱敏种子，实际 ${seeds.length}`);
+  const STATUSES = new Set(['待分流', '质量评审', '产品立项', '验证关闭', '服务告知', '维保策略', '现场整改']);
+  const CLASSES = new Set(['quality', 'operation', 'wear', 'environment']);
+  const STATUS_CLASS = { '质量评审': 'quality', '产品立项': 'quality', '验证关闭': 'quality', '服务告知': 'operation', '维保策略': 'wear', '现场整改': 'environment' };
   const seen = new Set();
   for (const r of seeds) {
     if (seen.has(r.workOrderNo)) errs.push(`种子工单号重复 ${r.workOrderNo}`);
     seen.add(r.workOrderNo);
     if (!/^(WO|R)-/.test(r.workOrderNo)) errs.push(`种子工单号格式非法 ${r.workOrderNo}`);
     if (!['WO', 'R-'].includes(r.workOrderType) || !['VFD', 'ELV', 'PLC'].includes(r.category)) errs.push(`种子 ${r.workOrderNo}: 类型或类别非法`);
+    if (!CLASSES.has(r.faultClass)) errs.push(`种子 ${r.workOrderNo}: 归因分类非法（须为 quality/operation/wear/environment）`);
     if (!['kb', 'custom'].includes(r.confirmMode) || !['power_on', 'disassemble'].includes(r.verifyType)) errs.push(`种子 ${r.workOrderNo}: 确认方式或验证档位非法`);
     if (!r.confirmedRootCause || !r.verifyEvidence) errs.push(`种子 ${r.workOrderNo}: 缺少已确认根因或验证依据`);
     if (!r.feedback || !STATUSES.has(r.feedback.status)) errs.push(`种子 ${r.workOrderNo}: 反哺状态非法`);
+    else if (STATUS_CLASS[r.feedback.status] && STATUS_CLASS[r.feedback.status] !== r.faultClass) {
+      errs.push(`种子 ${r.workOrderNo}: 状态「${r.feedback.status}」与归因分类 ${r.faultClass} 不匹配（分流状态机按类分叉）`);
+    }
   }
+  const classSeen = new Set(seeds.map((r) => r.faultClass));
+  for (const c of CLASSES) if (!classSeen.has(c)) errs.push(`种子缺少归因分类 ${c} 的示例`);
+  if (!seeds.some((r) => r.faultClass === 'quality')) errs.push('种子应含产品质量类示例');
 });
 
 // ---------- 5. 27 cases + mock/http 双模式回归 ----------

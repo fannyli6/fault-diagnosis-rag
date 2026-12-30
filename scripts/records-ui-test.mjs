@@ -61,33 +61,44 @@ const expect = (cond, msg) => { if (!cond) errs.push(msg); };
 const el = (id) => document.getElementById(id);
 await new Promise((r) => setImmediate(r));
 
-expect(el('recStats').innerHTML.includes('8'), 'KPI 应展示 8 条种子工单');
-expect(el('recStats').innerHTML.includes('人工归因 · 知识库盲区'), 'KPI 应区分人工归因盲区');
-expect((el('recRows').innerHTML.match(/<tr/g) || []).length === 8, '列表应渲染 8 条工单记录');
+expect(el('recStats').innerHTML.includes('>12<'), 'KPI 应展示 12 条种子工单');
+expect(el('recStats').innerHTML.includes('产品质量问题') && el('recStats').innerHTML.includes('非质量分流'), 'KPI 应区分质量类与非质量分流');
+expect((el('recRows').innerHTML.match(/<tr/g) || []).length === 12, '列表应渲染 12 条工单记录');
+expect(el('recRows').innerHTML.includes('正常损耗') && el('recRows').innerHTML.includes('客户操作不当'), '列表应展示归因分类徽章');
 expect(el('recRows').innerHTML.includes('WO-20261218-001'), '列表应展示工单号');
 
 el('fWo').value = 'R-';
 await vm.runInContext('loadRecords()', ctx);
-expect((el('recRows').innerHTML.match(/<tr/g) || []).length === 4, '按 R- 筛选后应仅显示 4 条寄回维修记录');
+expect((el('recRows').innerHTML.match(/<tr/g) || []).length === 5, '按 R- 筛选后应仅显示 5 条寄回维修记录');
 expect(!el('recRows').innerHTML.includes('WO-20261218-001'), 'R- 筛选不应包含 WO 记录');
 
 el('fWo').value = '';
+el('fFaultClass').value = 'wear';
+await vm.runInContext('loadRecords()', ctx);
+expect((el('recRows').innerHTML.match(/<tr/g) || []).length === 2, '按归因分类「正常损耗」筛选应显示 2 条');
+expect(!el('recRows').innerHTML.includes('WO-20261218-001'), '归因分类筛选不应包含质量类记录');
+el('fFaultClass').value = 'operation';
+await vm.runInContext('loadRecords()', ctx);
+expect((el('recRows').innerHTML.match(/<tr/g) || []).length === 1 && el('recRows').innerHTML.includes('WO-20261227-011'), '按归因分类「客户操作不当」筛选应命中 1 条');
+el('fFaultClass').value = '';
+await vm.runInContext('loadRecords()', ctx);
 el('fAction').value = '批次排查';
 await vm.runInContext('loadRecords()', ctx);
-expect((el('fAction').innerHTML.match(/<option value="/g) || []).length === 10, '动作类型筛选应含全部 + 待填写 + 8 项标准枚举');
+expect((el('fAction').innerHTML.match(/<option value="/g) || []).length === 15, '动作类型筛选应含全部 + 待填写 + 13 项标准枚举（8 质量/产品 + 5 服务/维保/现场）');
 expect((el('recRows').innerHTML.match(/<tr/g) || []).length === 1, '按标准动作类型筛选应仅显示 1 条记录');
 el('fAction').value = '__empty__';
 await vm.runInContext('loadRecords()', ctx);
-expect((el('recRows').innerHTML.match(/<tr/g) || []).length === 3, '按待填写筛选应显示 3 条未填动作类型记录');
+expect((el('recRows').innerHTML.match(/<tr/g) || []).length === 4, '按待填写筛选应显示 4 条未填动作类型记录');
 el('fAction').value = '';
 await vm.runInContext('loadRecords()', ctx);
 await vm.runInContext("selectRow('WO-20261218-001')", ctx);
 expect(el('recDetail').innerHTML.includes('编码器线缆端子松脱或屏蔽接地不良'), '详情应展示已确认根因');
 expect(el('recDetail').innerHTML.includes('断电后检查编码器插头端子紧固'), '详情应展示现场验证依据');
 expect(el('recDetail').innerHTML.includes('反哺流转'), '详情应展示反哺流转信息');
+expect(el('recDetail').innerHTML.includes('归因分类') && el('recDetail').innerHTML.includes('研发反哺'), '详情应展示归因分类与流向');
 
 await vm.runInContext('resetDemoRecords()', ctx);
-expect((el('recRows').innerHTML.match(/<tr/g) || []).length === 8, '重置演示数据后应恢复 8 条种子记录');
+expect((el('recRows').innerHTML.match(/<tr/g) || []).length === 12, '重置演示数据后应恢复 12 条种子记录');
 
 console.log('\n=== SPEC-13 诊断记录页面状态 ===');
 if (errs.length) {

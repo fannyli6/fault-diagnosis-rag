@@ -27,7 +27,8 @@ window.SERVICE_RECORDS_SEED = [
     "audit": {
       "recorded": true,
       "feedbackTag": "待回流案例库"
-    }
+    },
+    "faultClass": "quality"
   },
   {
     "workOrderNo": "R-20261218-002",
@@ -56,7 +57,8 @@ window.SERVICE_RECORDS_SEED = [
     "audit": {
       "recorded": true,
       "feedbackTag": "待回流案例库"
-    }
+    },
+    "faultClass": "quality"
   },
   {
     "workOrderNo": "WO-20261219-003",
@@ -85,7 +87,8 @@ window.SERVICE_RECORDS_SEED = [
     "audit": {
       "recorded": true,
       "feedbackTag": "待回流案例库"
-    }
+    },
+    "faultClass": "quality"
   },
   {
     "workOrderNo": "R-20261220-004",
@@ -114,7 +117,8 @@ window.SERVICE_RECORDS_SEED = [
     "audit": {
       "recorded": true,
       "feedbackTag": "待回流案例库"
-    }
+    },
+    "faultClass": "quality"
   },
   {
     "workOrderNo": "WO-20261221-005",
@@ -143,7 +147,8 @@ window.SERVICE_RECORDS_SEED = [
     "audit": {
       "recorded": true,
       "feedbackTag": "待回流案例库"
-    }
+    },
+    "faultClass": "quality"
   },
   {
     "workOrderNo": "R-20261222-006",
@@ -172,7 +177,8 @@ window.SERVICE_RECORDS_SEED = [
     "audit": {
       "recorded": true,
       "feedbackTag": "待回流案例库"
-    }
+    },
+    "faultClass": "quality"
   },
   {
     "workOrderNo": "WO-20261223-007",
@@ -201,7 +207,8 @@ window.SERVICE_RECORDS_SEED = [
     "audit": {
       "recorded": true,
       "feedbackTag": "待回流案例库"
-    }
+    },
+    "faultClass": "quality"
   },
   {
     "workOrderNo": "R-20261224-008",
@@ -226,6 +233,127 @@ window.SERVICE_RECORDS_SEED = [
       "actionType": "",
       "note": "",
       "updatedAt": "2026-12-24 13:25"
+    },
+    "audit": {
+      "recorded": true,
+      "feedbackTag": "待回流案例库"
+    },
+    "faultClass": "quality"
+  },
+  {
+    "workOrderNo": "WO-20261225-009",
+    "workOrderType": "WO",
+    "faultClass": "wear",
+    "category": "ELV",
+    "categoryLabel": "电梯控制柜",
+    "phenomena": [
+      "抱闸制动距离变长",
+      "运行时有金属摩擦声"
+    ],
+    "locatedPart": "抱闸制动器摩擦副",
+    "confirmedRootCause": "抱闸闸皮达到磨损极限（耗材寿命）",
+    "confirmMode": "kb",
+    "confirmedRank": 1,
+    "verifyEvidence": "拆机量测闸皮厚度 1.1mm（更换线 2.0mm），更换闸皮后制动力矩测试合格",
+    "verifyType": "disassemble",
+    "engineer": "王工",
+    "createdAt": "2026-12-25 09:40",
+    "feedback": {
+      "status": "维保策略",
+      "owner": "陈工",
+      "actionType": "维保计划更新",
+      "note": "闸皮更换周期由 18 个月调整为 12 个月并纳入年检清单",
+      "updatedAt": "2026-12-26 10:00"
+    },
+    "audit": {
+      "recorded": true,
+      "feedbackTag": "待回流案例库"
+    }
+  },
+  {
+    "workOrderNo": "R-20261226-010",
+    "workOrderType": "R-",
+    "faultClass": "wear",
+    "category": "VFD",
+    "categoryLabel": "变频器",
+    "phenomena": [
+      "连续运行 2 小时后报过热",
+      "停机冷却后可恢复"
+    ],
+    "locatedPart": "冷却风扇与散热风道",
+    "confirmedRootCause": "冷却风扇到寿 / 积灰导致风量不足",
+    "confirmMode": "kb",
+    "confirmedRank": 2,
+    "verifyEvidence": "上电目检风扇转速明显下降且风道积灰，清理并更换风扇后满载运行 4 小时不报警",
+    "verifyType": "power_on",
+    "engineer": "李工",
+    "createdAt": "2026-12-26 14:15",
+    "feedback": {
+      "status": "待分流",
+      "owner": "",
+      "actionType": "",
+      "note": "",
+      "updatedAt": "2026-12-26 14:15"
+    },
+    "audit": {
+      "recorded": true,
+      "feedbackTag": "待回流案例库"
+    }
+  },
+  {
+    "workOrderNo": "WO-20261227-011",
+    "workOrderType": "WO",
+    "faultClass": "operation",
+    "category": "VFD",
+    "categoryLabel": "变频器",
+    "phenomena": [
+      "客户自行改线后上电即跳闸",
+      "空开一合就跳"
+    ],
+    "locatedPart": "输入侧接线与主回路",
+    "confirmedRootCause": "客户输入电缆 U 相与接地错接（非产品缺陷）",
+    "confirmMode": "custom",
+    "confirmedRank": "custom",
+    "verifyEvidence": "现场核查客户自行改接的输入电缆，发现 U 相与接地错接，按标识恢复后上电正常；主回路器件检测无异常",
+    "verifyType": "power_on",
+    "engineer": "李工",
+    "createdAt": "2026-12-27 11:20",
+    "feedback": {
+      "status": "服务告知",
+      "owner": "王工",
+      "actionType": "客户告知",
+      "note": "已向客户交付接线标识核对说明并现场重新接线",
+      "updatedAt": "2026-12-28 14:20"
+    },
+    "audit": {
+      "recorded": true,
+      "feedbackTag": "待回流案例库"
+    }
+  },
+  {
+    "workOrderNo": "WO-20261228-012",
+    "workOrderType": "WO",
+    "faultClass": "environment",
+    "category": "PLC",
+    "categoryLabel": "PLC",
+    "phenomena": [
+      "雨天频发通信中断重启",
+      "柜内可见明显粉尘"
+    ],
+    "locatedPart": "控制柜供电与散热环境",
+    "confirmedRootCause": "现场粉尘大、柜内温升偏高导致电源模块保护性重启（非产品故障）",
+    "confirmMode": "kb",
+    "confirmedRank": 1,
+    "verifyEvidence": "实测柜内温度 52℃、滤网大量堵塞；清理滤网并加装排风扇后连续运行 72 小时无重启",
+    "verifyType": "power_on",
+    "engineer": "王工",
+    "createdAt": "2026-12-28 16:05",
+    "feedback": {
+      "status": "现场整改",
+      "owner": "陈工",
+      "actionType": "现场整改告知",
+      "note": "已出具客户环境整改告知：加装防尘滤网每月清理、机柜加装排风扇",
+      "updatedAt": "2026-12-29 11:30"
     },
     "audit": {
       "recorded": true,
