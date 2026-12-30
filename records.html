@@ -115,10 +115,10 @@ function renderStats(all) {
   var custom = all.filter(function (r) { return r.confirmMode === 'custom'; }).length;
   var pending = all.filter(function (r) { return !r.feedback || r.feedback.status === '待分流'; }).length;
   document.getElementById('recStats').innerHTML =
-    '<div class="stat-card blue fade-in"><div class="stat-value">' + all.length + '</div><div class="stat-label">已归档工单</div></div>' +
-    '<div class="stat-card green fade-in"><div class="stat-value">' + (all.length - custom) + '</div><div class="stat-label">知识库确认</div></div>' +
-    '<div class="stat-card orange fade-in"><div class="stat-value">' + custom + '</div><div class="stat-label">人工归因 · 知识库盲区</div></div>' +
-    '<div class="stat-card purple fade-in"><div class="stat-value">' + pending + '</div><div class="stat-label">待分流反哺</div></div>';
+    '<div class="stat-card blue plain fade-in"><div class="stat-value">' + all.length + '</div><div class="stat-label">已归档工单</div></div>' +
+    '<div class="stat-card green plain fade-in"><div class="stat-value">' + (all.length - custom) + '</div><div class="stat-label">知识库确认</div></div>' +
+    '<div class="stat-card orange plain fade-in"><div class="stat-value">' + custom + '</div><div class="stat-label">人工归因 · 知识库盲区</div></div>' +
+    '<div class="stat-card purple plain fade-in"><div class="stat-value">' + pending + '</div><div class="stat-label">待分流反哺</div></div>';
 }
 
 function renderRows() {

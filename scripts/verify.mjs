@@ -163,6 +163,17 @@ gate('spec-diff', (errs) => {
     const c = read(f);
     for (const s of syms) if (!c.includes(s)) errs.push(`${f}: 缺少 SPEC-13/14 要素 ${s}`);
   }
+  // KPI 卡片横排：.stat-row 网格必须定义在公共 styles.css，禁止只内联在单页导致其它页退化为竖排
+  const stylesCss = read('styles.css');
+  if (!/\.stat-row\{[^}]*grid-template-columns:repeat\(4,1fr\)/.test(stylesCss)) {
+    errs.push('styles.css: 缺少全局 .stat-row 四列网格（KPI 卡片横排，12 §4.2）');
+  }
+  if (!/@media\(max-width:900px\)\{\.stat-row\{grid-template-columns:repeat\(2,1fr\)\}/.test(stylesCss)) {
+    errs.push('styles.css: 缺少 .stat-row 窄屏两列降级（12 §4.2）');
+  }
+  for (const f of ['knowledge.html', 'users.html']) {
+    if (/^\.stat-row\{/m.test(read(f))) errs.push(`${f}: .stat-row 不应内联定义，统一由 styles.css 提供`);
+  }
   const asHtml = read('aftersales.html');
   for (const sym of ['customTriggerHtml', 'confirmCustom', 'renderCustomCard', 'renderManualAction']) {
     if (!asHtml.includes(sym)) errs.push(`aftersales.html: 缺少人工归因页面函数 ${sym}（12 §3）`);
