@@ -152,12 +152,12 @@ gate('spec-diff', (errs) => {
   for (const sym of ['aftersalesCustomResponse', '人工归因必须填写根因描述与现场验证依据', 'mode: \'manual\'']) {
     if (!api.includes(sym)) errs.push(`api.js: 缺少人工归因契约要素 ${sym}（11 §4 / 12）`);
   }
-  for (const sym of ['RECORD_STORAGE_KEY', 'FEEDBACK_TRANSITIONS', 'normalizeServiceRecord', 'aggregateFeedbackStats', 'applyFeedbackAction', 'kbBlindSpotRate', 'closureRate', 'repeatAlerts']) {
+  for (const sym of ['RECORD_STORAGE_KEY', 'FEEDBACK_TRANSITIONS', 'FEEDBACK_ACTION_TYPES', 'FEEDBACK_DEFAULT_ACTION', 'normalizeServiceRecord', 'aggregateFeedbackStats', 'applyFeedbackAction', 'kbBlindSpotRate', 'closureRate', 'repeatAlerts']) {
     if (!api.includes(sym)) errs.push(`api.js: 缺少记录与反哺契约要素 ${sym}（12 §3）`);
   }
   for (const [f, syms] of [
-    ['records.html', ['fetchServiceRecords', '导出 CSV', '已归档工单']],
-    ['feedback.html', ['fetchFeedbackStats', 'updateFeedbackAction', '统计口径护栏', '质量工程师视角', '产品经理视角']],
+    ['records.html', ['fetchServiceRecords', '导出 CSV', '已归档工单', "id=\"fAction\"", 'FEEDBACK_ACTION_TYPES']],
+    ['feedback.html', ['fetchFeedbackStats', 'updateFeedbackAction', '统计口径护栏', '质量工程师视角', '产品经理视角', 'fbActionFilter', "id=\"afType\"", 'FEEDBACK_DEFAULT_ACTION']],
     ['aftersales.html', ['createServiceRecord', 'woNoInput', 'archiveCurrentRecord']],
   ]) {
     const c = read(f);

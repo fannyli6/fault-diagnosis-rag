@@ -255,11 +255,20 @@ try {
   const filteredM = await vm.runInContext(`fetchServiceRecords(${JSON.stringify({ workOrderType: 'R-', confirmMode: 'custom' })})`, mockCtx);
   const filteredH = await vm.runInContext(`fetchServiceRecords(${JSON.stringify({ workOrderType: 'R-', confirmMode: 'custom' })})`, httpCtx);
   assertSame('记录筛选 fetchServiceRecords(filters)', filteredM, filteredH);
+  const actM = await vm.runInContext(`fetchServiceRecords({ actionType: '批次排查' })`, mockCtx);
+  const actH = await vm.runInContext(`fetchServiceRecords({ actionType: '批次排查' })`, httpCtx);
+  assertSame('动作类型枚举筛选', actM, actH);
+  if (actM.data.length !== 1 || actM.data[0].feedback.actionType !== '批次排查') errs.push('动作类型筛选应仅命中 1 条标准枚举记录');
+  const emptyActM = await vm.runInContext(`fetchServiceRecords({ actionType: '__empty__' })`, mockCtx);
+  const emptyActH = await vm.runInContext(`fetchServiceRecords({ actionType: '__empty__' })`, httpCtx);
+  assertSame('动作类型待填写筛选', emptyActM, emptyActH);
+  if (emptyActM.data.length !== 4) errs.push('待填写动作类型筛选应命中 4 条（3 条种子 + 1 条新建）');
 
   for (const badAct of [
     { workOrderNo: 'WO-20261230-900', status: '质量评审', owner: '' },
     { workOrderNo: 'WO-20261230-900', status: '待分流', owner: '周工' },
-    { workOrderNo: 'WO-NOT-EXIST', status: '质量评审', owner: '周工' }
+    { workOrderNo: 'WO-NOT-EXIST', status: '质量评审', owner: '周工' },
+    { workOrderNo: 'WO-20261230-900', status: '质量评审', owner: '周工', actionType: '自由输入动作' }
   ]) {
     const a = await vm.runInContext(`updateFeedbackAction(${JSON.stringify(badAct.workOrderNo)}, ${JSON.stringify(badAct)})`, mockCtx);
     const b = await vm.runInContext(`updateFeedbackAction(${JSON.stringify(badAct.workOrderNo)}, ${JSON.stringify(badAct)})`, httpCtx);

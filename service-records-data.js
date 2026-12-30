@@ -20,7 +20,7 @@ window.SERVICE_RECORDS_SEED = [
     "feedback": {
       "status": "质量评审",
       "owner": "周工",
-      "actionType": "批次端子排查",
+      "actionType": "批次排查",
       "note": "同批次线缆端子压接抽检",
       "updatedAt": "2026-12-19 14:05"
     },
@@ -78,7 +78,7 @@ window.SERVICE_RECORDS_SEED = [
     "feedback": {
       "status": "验证关闭",
       "owner": "陈工",
-      "actionType": "装配工艺卡补强",
+      "actionType": "工艺卡补强",
       "note": "门区磁开关定位力矩写入出厂检验卡，连续 20 台无复现",
       "updatedAt": "2026-12-24 16:30"
     },
@@ -107,7 +107,7 @@ window.SERVICE_RECORDS_SEED = [
     "feedback": {
       "status": "产品立项",
       "owner": "赵工",
-      "actionType": "门锁触点选型变更",
+      "actionType": "设计变更",
       "note": "评估镀金触点替代方案并进入 ECN 评审",
       "updatedAt": "2026-12-22 09:45"
     },
@@ -194,7 +194,7 @@ window.SERVICE_RECORDS_SEED = [
     "feedback": {
       "status": "产品立项",
       "owner": "赵工",
-      "actionType": "接线指导书图示修订",
+      "actionType": "指导书修订",
       "note": "补充屏蔽单端接地示意图与现场自检表",
       "updatedAt": "2026-12-25 11:15"
     },

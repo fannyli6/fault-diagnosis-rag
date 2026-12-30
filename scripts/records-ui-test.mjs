@@ -72,6 +72,14 @@ expect((el('recRows').innerHTML.match(/<tr/g) || []).length === 4, '按 R- 筛�
 expect(!el('recRows').innerHTML.includes('WO-20261218-001'), 'R- 筛选不应包含 WO 记录');
 
 el('fWo').value = '';
+el('fAction').value = '批次排查';
+await vm.runInContext('loadRecords()', ctx);
+expect((el('fAction').innerHTML.match(/<option value="/g) || []).length === 10, '动作类型筛选应含全部 + 待填写 + 8 项标准枚举');
+expect((el('recRows').innerHTML.match(/<tr/g) || []).length === 1, '按标准动作类型筛选应仅显示 1 条记录');
+el('fAction').value = '__empty__';
+await vm.runInContext('loadRecords()', ctx);
+expect((el('recRows').innerHTML.match(/<tr/g) || []).length === 3, '按待填写筛选应显示 3 条未填动作类型记录');
+el('fAction').value = '';
 await vm.runInContext('loadRecords()', ctx);
 await vm.runInContext("selectRow('WO-20261218-001')", ctx);
 expect(el('recDetail').innerHTML.includes('编码器线缆端子松脱或屏蔽接地不良'), '详情应展示已确认根因');
