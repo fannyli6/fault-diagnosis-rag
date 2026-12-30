@@ -101,6 +101,19 @@ expect(el('recDetail').innerHTML.includes('归因分类') && el('recDetail').inn
 await vm.runInContext('resetDemoRecords()', ctx);
 expect((el('recRows').innerHTML.match(/<tr/g) || []).length === 32, '重置演示数据后应恢复 32 条种子记录');
 
+// 种子版本升级迁移：旧缓存被新种子替换，用户自建记录保留
+ls.set('rag_service_records', JSON.stringify([
+  { workOrderNo: 'WO-20250101-900', audit: { recorded: true } },
+  { workOrderNo: 'WO-20261230-999', audit: { recorded: true, origin: 'user' } },
+]));
+ls.set('rag_service_records_seed_ver', 'stale-ver');
+const migrated = vm.runInContext('recordRead()', ctx);
+const curVer = vm.runInContext('SERVICE_RECORDS_SEED_VER', ctx);
+expect(migrated.length === 33, `种子升级应保留 32 条新种子 + 1 条用户自建，实际 ${migrated.length}`);
+expect(migrated.some((r) => r.workOrderNo === 'WO-20261230-999'), '种子升级不得丢失用户自建记录');
+expect(!migrated.some((r) => r.workOrderNo === 'WO-20250101-900'), '种子升级应替换旧种子来源记录');
+expect(ls.get('rag_service_records_seed_ver') === curVer, '种子升级后应写入当前种子版本号');
+
 console.log('\n=== SPEC-13 诊断记录页面状态 ===');
 if (errs.length) {
   console.log(`✗ FAIL (${errs.length})`);
