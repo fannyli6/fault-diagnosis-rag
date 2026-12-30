@@ -26,6 +26,8 @@
 .board-item .bi-no{font-family:var(--font-mono);font-weight:600;color:var(--primary)}
 .board-item .bi-rc{margin:4px 0;color:var(--text);line-height:1.4}
 .board-item .bi-meta{font-size:11px;color:var(--text-sub)}
+.fb-board-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px;font-size:12px;color:var(--text-sub)}
+.fb-board-bar select{padding:6px 9px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);color:var(--text);font-size:12px;font-family:inherit}
 .fb-form{margin-top:10px;padding:10px;border:1px solid var(--primary);border-radius:var(--radius-sm);background:rgba(59,130,246,.04)}
 .fb-form-row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
 .fb-form input,.fb-form select{flex:1;min-width:120px;padding:7px 9px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);color:var(--text);font-size:12px;font-family:inherit}
@@ -48,7 +50,7 @@
   </div>
 
   <div class="fb-guard">
-    <strong>统计口径护栏：</strong>仅统计已按验证方法现场确认根因的工单；未确认、意图模糊与未命中兜底不入库、不进质量看板；人工归因单列为「知识库盲区」，不混入知识库命中结论。所有占比分母均为已归档工单总数。
+    <strong>统计口径护栏：</strong>仅统计已按验证方法现场确认根因的工单；未确认、意图模糊与未命中兜底不入库、不进质量看板；人工归因单列为「知识库盲区」，不混入知识库命中结论。所有占比分母均为已归档工单总数；看板动作类型筛选仅影响展示范围，不改统计口径。
   </div>
 
   <div class="fb-tabs">
@@ -63,6 +65,11 @@
   <section class="card" style="margin-top:16px">
     <div class="card-header"><h3>反哺动作闭环看板</h3><span class="badge badge-blue">SPEC-14</span></div>
     <div class="card-body">
+      <div class="fb-board-bar">
+        <span>按动作类型筛选看板：</span>
+        <select id="fbActionFilter" onchange="onActionFilter()"><option value="">全部动作类型</option></select>
+        <span id="fbFilterHint"></span>
+      </div>
       <div class="fb-board" id="fbBoard"></div>
       <div id="fbActions"></div>
     </div>
@@ -76,7 +83,7 @@
 <script src="service-records-data.js"></script>
 <script src="api.js"></script>
 <script>
-var FB = { perspective: 'quality', stats: null, records: [], formWo: null };
+var FB = { perspective: 'quality', stats: null, records: [], formWo: null, actionFilter: '' };
 
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -169,12 +176,27 @@ function renderView() {
   document.getElementById('tabProduct').className = FB.perspective === 'product' ? 'btn btn-primary' : 'btn btn-ghost';
 }
 
+function visibleRecords() {
+  return (FB.records || []).filter(function (r) {
+    return !FB.actionFilter || (r.feedback && r.feedback.actionType === FB.actionFilter);
+  });
+}
+
+function onActionFilter() {
+  FB.actionFilter = document.getElementById('fbActionFilter').value;
+  renderBoard();
+}
+
 function renderBoard() {
-  var statuses = ['待分流', '质量评审', '产品立项', '验证关闭'];
+  var statuses = FEEDBACK_STATUSES;
+  var visible = visibleRecords();
+  document.getElementById('fbFilterHint').textContent = FB.actionFilter
+    ? '显示 ' + visible.length + ' / ' + FB.records.length + ' 条（统计口径仍为全量）'
+    : '';
   document.getElementById('fbBoard').innerHTML = statuses.map(function (s) {
-    var n = (FB.stats && FB.stats.feedbackStatusCount && FB.stats.feedbackStatusCount[s]) || 0;
+    var n = visible.filter(function (r) { return (r.feedback && r.feedback.status || '待分流') === s; }).length;
     return '<div class="board-col"><h4>' + esc(s) + '<span class="cnt">' + n + '</span></h4>' +
-      FB.records.filter(function (r) { return (r.feedback && r.feedback.status || '待分流') === s; }).map(function (r) {
+      visible.filter(function (r) { return (r.feedback && r.feedback.status || '待分流') === s; }).map(function (r) {
         var cur = (r.feedback && r.feedback.status) || '待分流';
         return '<div class="board-item"><div class="bi-no">' + esc(r.workOrderNo) + ' ' + statusBadge(cur) + '</div>' +
           '<div class="bi-rc">' + esc(r.confirmedRootCause) + '</div>' +
@@ -190,14 +212,25 @@ function renderBoard() {
 }
 
 function actionForm(r, cur) {
+  var curType = (r.feedback && r.feedback.actionType) || '';
+  var defaultNext = NEXT_STATUS[cur][0];
+  var defType = FEEDBACK_ACTION_TYPES.indexOf(curType) > -1 ? curType : (FEEDBACK_DEFAULT_ACTION[defaultNext] || '');
   return '<div class="fb-form"><div class="fb-err" id="fbErr"></div><div class="fb-form-row">' +
-    '<select id="afStatus">' + NEXT_STATUS[cur].map(function (s) { return '<option value="' + esc(s) + '">' + esc(s) + '</option>'; }).join('') + '</select>' +
+    '<select id="afStatus" onchange="onAfStatusChange()">' + NEXT_STATUS[cur].map(function (s) { return '<option value="' + esc(s) + '">' + esc(s) + '</option>'; }).join('') + '</select>' +
     '<input type="text" id="afOwner" placeholder="责任人（必填）" value="' + esc((r.feedback && r.feedback.owner) || '') + '">' +
     '</div><div class="fb-form-row">' +
-    '<input type="text" id="afType" placeholder="动作类型（如 批次排查 / 设计变更）" value="' + esc((r.feedback && r.feedback.actionType) || '') + '">' +
+    '<select id="afType">' + FEEDBACK_ACTION_TYPES.map(function (t) {
+      return '<option value="' + esc(t) + '"' + (t === defType ? ' selected' : '') + '>' + esc(t) + '</option>';
+    }).join('') + '</select>' +
     '</div><div class="fb-form-row"><input type="text" id="afNote" placeholder="动作说明 / 验证结论" value="' + esc((r.feedback && r.feedback.note) || '') + '"></div>' +
     '<button class="btn btn-primary" style="padding:6px 12px;font-size:12px" type="button" onclick="submitAction(\'' + esc(r.workOrderNo) + '\')">提交并更新统计</button>' +
     '<button class="btn btn-ghost" style="padding:6px 12px;font-size:12px;margin-left:6px" type="button" onclick="closeAction()">取消</button></div>';
+}
+
+function onAfStatusChange() {
+  var st = document.getElementById('afStatus').value;
+  var typeSel = document.getElementById('afType');
+  if (typeSel && FEEDBACK_DEFAULT_ACTION[st]) typeSel.value = FEEDBACK_DEFAULT_ACTION[st];
 }
 
 function openAction(no) { FB.formWo = no; renderBoard(); }
@@ -206,7 +239,7 @@ function closeAction() { FB.formWo = null; renderBoard(); }
 async function submitAction(no) {
   var status = document.getElementById('afStatus').value;
   var owner = document.getElementById('afOwner').value.trim();
-  var actionType = document.getElementById('afType').value.trim();
+  var actionType = document.getElementById('afType').value;
   var note = document.getElementById('afNote').value.trim();
   if (!owner) {
     var err = document.getElementById('fbErr');
@@ -244,6 +277,9 @@ async function loadAll() {
 
 async function init() {
   document.getElementById('appNav').innerHTML = renderNav('feedback');
+  var afFilter = document.getElementById('fbActionFilter');
+  afFilter.innerHTML = '<option value="">全部动作类型</option>' +
+    FEEDBACK_ACTION_TYPES.map(function (t) { return '<option value="' + esc(t) + '">' + esc(t) + '</option>'; }).join('');
   document.getElementById('tabQuality').onclick = function () { FB.perspective = 'quality'; renderView(); };
   document.getElementById('tabProduct').onclick = function () { FB.perspective = 'product'; renderView(); };
   await loadAll();

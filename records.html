@@ -51,6 +51,7 @@
         <select class="select" id="fCat"><option value="">全部设备</option><option value="VFD">变频器</option><option value="ELV">电梯控制柜</option><option value="PLC">PLC</option></select>
         <select class="select" id="fMode"><option value="">全部根因来源</option><option value="kb">知识库确认</option><option value="custom">人工归因</option></select>
         <select class="select" id="fStatus"><option value="">全部反哺状态</option><option value="待分流">待分流</option><option value="质量评审">质量评审</option><option value="产品立项">产品立项</option><option value="验证关闭">验证关闭</option></select>
+        <select class="select" id="fAction"><option value="">全部动作类型</option></select>
         <input class="search-input" id="fKw" type="text" placeholder="搜索工单号 / 现象 / 根因">
         <div class="spacer"></div>
         <button class="btn btn-ghost" id="exportBtn" type="button">导出 CSV</button>
@@ -95,6 +96,7 @@ function filters() {
     category: document.getElementById('fCat').value,
     confirmMode: document.getElementById('fMode').value,
     status: document.getElementById('fStatus').value,
+    actionType: document.getElementById('fAction').value,
     keyword: document.getElementById('fKw').value
   };
 }
@@ -200,7 +202,10 @@ async function resetDemoRecords() {
 
 async function init() {
   document.getElementById('appNav').innerHTML = renderNav('records');
-  ['fWo', 'fCat', 'fMode', 'fStatus', 'fKw'].forEach(function (id) {
+  document.getElementById('fAction').innerHTML = '<option value="">全部动作类型</option>' +
+    '<option value="__empty__">待填写</option>' +
+    FEEDBACK_ACTION_TYPES.map(function (t) { return '<option value="' + esc(t) + '">' + esc(t) + '</option>'; }).join('');
+  ['fWo', 'fCat', 'fMode', 'fStatus', 'fAction', 'fKw'].forEach(function (id) {
     var el = document.getElementById(id);
     el.onchange = loadRecords;
     if (id === 'fKw') el.oninput = loadRecords;

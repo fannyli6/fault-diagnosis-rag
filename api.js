@@ -310,6 +310,8 @@ async function aftersalesConfirmCustom(payload) {
 // ===== SPEC-13 / SPEC-14 诊断记录留存与质量反哺 =====
 var RECORD_STORAGE_KEY = 'rag_service_records';
 var FEEDBACK_STATUSES = ['待分流', '质量评审', '产品立项', '验证关闭'];
+var FEEDBACK_ACTION_TYPES = ['批次排查', '供应商失效分析', '复测验证', '设计变更', '工艺卡补强', '指导书修订', '知识库补充', '验证闭环'];
+var FEEDBACK_DEFAULT_ACTION = { '质量评审': '批次排查', '产品立项': '设计变更', '验证关闭': '验证闭环' };
 var FEEDBACK_TRANSITIONS = {
   '待分流': ['质量评审', '产品立项', '验证关闭'],
   '质量评审': ['产品立项', '验证关闭'],
@@ -391,6 +393,9 @@ function filterServiceRecords(list, filters) {
     if (f.category && r.category !== f.category) return false;
     if (f.confirmMode && r.confirmMode !== f.confirmMode) return false;
     if (f.status && (!r.feedback || r.feedback.status !== f.status)) return false;
+    if (f.actionType === '__empty__') {
+      if (r.feedback && r.feedback.actionType) return false;
+    } else if (f.actionType && (!r.feedback || r.feedback.actionType !== f.actionType)) return false;
     if (kw) {
       var text = [r.workOrderNo, r.phenomena.join(' '), r.locatedPart, r.confirmedRootCause, r.engineer].join(' ').toLowerCase();
       if (text.indexOf(kw) === -1) return false;
@@ -486,12 +491,14 @@ function applyFeedbackAction(list, workOrderNo, payload, now) {
   }
   var owner = String(p.owner || '').trim();
   if (!owner) return { ok: false, code: 400, error: '推进反哺状态必须填写责任人' };
+  var actionType = String(p.actionType || '').trim() || FEEDBACK_DEFAULT_ACTION[next];
+  if (FEEDBACK_ACTION_TYPES.indexOf(actionType) === -1) return { ok: false, code: 400, error: '动作类型必须从标准枚举中选择' };
   var ts = now || recordNow();
   var updated = JSON.parse(JSON.stringify(rows[idx]));
   updated.feedback = {
     status: next,
     owner: owner,
-    actionType: String(p.actionType || '').trim() || (next === '验证关闭' ? '验证闭环' : '待补充动作'),
+    actionType: actionType,
     note: String(p.note || '').trim(),
     updatedAt: ts
   };
@@ -502,7 +509,7 @@ function applyFeedbackAction(list, workOrderNo, payload, now) {
 function recordQuery(filters) {
   var f = filters || {};
   var parts = [];
-  ['workOrderType', 'category', 'confirmMode', 'status', 'keyword'].forEach(function (k) {
+  ['workOrderType', 'category', 'confirmMode', 'status', 'actionType', 'keyword'].forEach(function (k) {
     if (f[k]) parts.push(encodeURIComponent(k) + '=' + encodeURIComponent(f[k]));
   });
   return parts.length ? '?' + parts.join('&') : '';
