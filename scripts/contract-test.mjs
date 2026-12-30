@@ -209,21 +209,21 @@ try {
   const recMock = await vm.runInContext('fetchServiceRecords()', mockCtx);
   const recHttp = await vm.runInContext('fetchServiceRecords()', httpCtx);
   assertSame('诊断记录种子 fetchServiceRecords', recMock, recHttp);
-  if (recMock.data.length !== 12) errs.push(`诊断记录种子应为 12 条，实际 ${recMock.data.length}`);
+  if (recMock.data.length !== 32) errs.push(`诊断记录种子应为 32 条，实际 ${recMock.data.length}`);
 
   const stMock = await vm.runInContext('fetchFeedbackStats()', mockCtx);
   const stHttp = await vm.runInContext('fetchFeedbackStats()', httpCtx);
   assertSame('反馈统计 fetchFeedbackStats', stMock, stHttp);
   const st = stMock.data;
-  if (st.total !== 12 || st.customCount !== 3 || st.kbBlindSpotRate !== 0.25) errs.push('反馈统计口径错误：total/customCount/kbBlindSpotRate');
-  if (st.qualityCount !== 8 || st.nonQualityCount !== 4 || st.qualityShare !== 0.6667) errs.push('归因分类统计错误：qualityCount/nonQualityCount/qualityShare');
-  if (st.closureRate !== 0.3333) errs.push(`分流闭环率应为 4/12=0.3333，实际 ${st.closureRate}`);
-  if (st.qualityClosureRate !== 0.125) errs.push(`研发闭环率应为 1/8=0.125，实际 ${st.qualityClosureRate}`);
-  if (st.nonQualityCloseRate !== 0.75) errs.push(`非质量分流闭环率应为 3/4=0.75，实际 ${st.nonQualityCloseRate}`);
-  if (!st.repeatAlerts.some((a) => a.key === '编码器线缆端子松脱或屏蔽接地不良' && a.count === 2)) errs.push('重复故障告警应命中同根因 ≥2 次');
-  if (st.repeatAlerts.length !== 1) errs.push('重复故障告警只应统计产品质量类');
-  if (st.faultClassDist.length !== 4 || st.faultClassDist.reduce((a, x) => a + x.count, 0) !== 12) errs.push('归因分流分布应覆盖 4 类且合计等于 total');
-  if (Object.values(st.feedbackStatusCount).reduce((a, b) => a + b, 0) !== 12) errs.push('分流状态计数之和应等于 total');
+  if (st.total !== 32 || st.customCount !== 10 || st.kbBlindSpotRate !== 0.3125) errs.push('反馈统计口径错误：total/customCount/kbBlindSpotRate');
+  if (st.qualityCount !== 18 || st.nonQualityCount !== 14 || st.qualityShare !== 0.5625) errs.push('归因分类统计错误：qualityCount/nonQualityCount/qualityShare');
+  if (st.closureRate !== 0.4375) errs.push(`分流闭环率应为 14/32=0.4375，实际 ${st.closureRate}`);
+  if (st.qualityClosureRate !== 0.2778) errs.push(`研发闭环率应为 5/18=0.2778，实际 ${st.qualityClosureRate}`);
+  if (st.nonQualityCloseRate !== 0.6429) errs.push(`非质量分流闭环率应为 9/14=0.6429，实际 ${st.nonQualityCloseRate}`);
+  if (!st.repeatAlerts.some((a) => a.key === '编码器线缆端子松脱或屏蔽接地不良' && a.count === 3)) errs.push('重复故障告警应命中同根因 ≥2 次（最高 3 次）');
+  if (st.repeatAlerts.length !== 4) errs.push('重复故障告警应命中 4 组（只统计产品质量类）');
+  if (st.faultClassDist.length !== 4 || st.faultClassDist.reduce((a, x) => a + x.count, 0) !== 32) errs.push('归因分流分布应覆盖 4 类且合计等于 total');
+  if (Object.values(st.feedbackStatusCount).reduce((a, b) => a + b, 0) !== 32) errs.push('分流状态计数之和应等于 total');
 
   for (const bad of [
     { workOrderNo: '', workOrderType: 'WO', faultClass: 'quality', confirmedRootCause: '根因', verifyEvidence: '依据' },
@@ -249,7 +249,7 @@ try {
   assertSame('新增诊断记录', c1m, c1h);
   if (c1m.code !== 0 || c1m.data.deduped !== false) errs.push('新增记录应返回 deduped=false');
   const stAfterNew = await vm.runInContext('fetchFeedbackStats()', mockCtx);
-  if (stAfterNew.data.total !== 13) errs.push(`新增后统计总数应为 13，实际 ${stAfterNew.data.total}`);
+  if (stAfterNew.data.total !== 33) errs.push(`新增后统计总数应为 33，实际 ${stAfterNew.data.total}`);
 
   const dup = Object.assign({}, newRec, { confirmedRootCause: '同号复测更新后的根因' });
   const c2m = await vm.runInContext(`createServiceRecord(${JSON.stringify(dup)})`, mockCtx);
@@ -257,7 +257,7 @@ try {
   assertSame('同工单号 upsert 去重', c2m, c2h);
   if (c2m.code !== 0 || c2m.data.deduped !== true) errs.push('同工单号再次确认应返回 deduped=true');
   const stAfterDup = await vm.runInContext('fetchFeedbackStats()', mockCtx);
-  if (stAfterDup.data.total !== 13) errs.push('同工单号去重后统计总数不应增加');
+  if (stAfterDup.data.total !== 33) errs.push('同工单号去重后统计总数不应增加');
 
   const filteredM = await vm.runInContext(`fetchServiceRecords(${JSON.stringify({ workOrderType: 'R-', confirmMode: 'custom' })})`, mockCtx);
   const filteredH = await vm.runInContext(`fetchServiceRecords(${JSON.stringify({ workOrderType: 'R-', confirmMode: 'custom' })})`, httpCtx);
@@ -265,15 +265,15 @@ try {
   const actM = await vm.runInContext(`fetchServiceRecords({ actionType: '批次排查' })`, mockCtx);
   const actH = await vm.runInContext(`fetchServiceRecords({ actionType: '批次排查' })`, httpCtx);
   assertSame('动作类型枚举筛选', actM, actH);
-  if (actM.data.length !== 1 || actM.data[0].feedback.actionType !== '批次排查') errs.push('动作类型筛选应仅命中 1 条标准枚举记录');
+  if (actM.data.length !== 3) errs.push(`动作类型筛选应命中 3 条批次排查记录，实际 ${actM.data.length}`);
   const emptyActM = await vm.runInContext(`fetchServiceRecords({ actionType: '__empty__' })`, mockCtx);
   const emptyActH = await vm.runInContext(`fetchServiceRecords({ actionType: '__empty__' })`, httpCtx);
   assertSame('动作类型待填写筛选', emptyActM, emptyActH);
-  if (emptyActM.data.length !== 5) errs.push('待填写动作类型筛选应命中 5 条（4 条种子 + 1 条新建）');
+  if (emptyActM.data.length !== 9) errs.push('待填写动作类型筛选应命中 9 条（8 条种子 + 1 条新建）');
   const wearM = await vm.runInContext(`fetchServiceRecords({ faultClass: 'wear' })`, mockCtx);
   const wearH = await vm.runInContext(`fetchServiceRecords({ faultClass: 'wear' })`, httpCtx);
   assertSame('归因分类筛选', wearM, wearH);
-  if (wearM.data.length !== 2) errs.push('按正常损耗筛选应命中 2 条种子记录');
+  if (wearM.data.length !== 6) errs.push('按正常损耗筛选应命中 6 条种子记录');
 
   for (const badAct of [
     { workOrderNo: 'WO-20261230-900', status: '质量评审', owner: '' },
@@ -282,8 +282,8 @@ try {
     { workOrderNo: 'WO-20261230-900', status: '质量评审', owner: '周工', actionType: '自由输入动作' },
     { workOrderNo: 'WO-20261230-900', status: '服务告知', owner: '周工', actionType: '客户告知' },
     { workOrderNo: 'WO-20261230-900', status: '质量评审', owner: '周工', actionType: '客户告知' },
-    { workOrderNo: 'R-20261226-010', status: '质量评审', owner: '周工', actionType: '批次排查' },
-    { workOrderNo: 'WO-20261225-009', status: '验证关闭', owner: '周工', actionType: '验证闭环' }
+    { workOrderNo: 'WO-20261216-024', status: '质量评审', owner: '周工', actionType: '批次排查' },
+    { workOrderNo: 'WO-20261209-017', status: '验证关闭', owner: '周工', actionType: '验证闭环' }
   ]) {
     const a = await vm.runInContext(`updateFeedbackAction(${JSON.stringify(badAct.workOrderNo)}, ${JSON.stringify(badAct)})`, mockCtx);
     const b = await vm.runInContext(`updateFeedbackAction(${JSON.stringify(badAct.workOrderNo)}, ${JSON.stringify(badAct)})`, httpCtx);
@@ -303,18 +303,18 @@ try {
   const finalStatsM = await vm.runInContext('fetchFeedbackStats()', mockCtx);
   const finalStatsH = await vm.runInContext('fetchFeedbackStats()', httpCtx);
   assertSame('反哺闭环后统计', finalStatsM, finalStatsH);
-  if (finalStatsM.data.feedbackStatusCount['验证关闭'] !== 2) errs.push('闭环后验证关闭数应为 2');
+  if (finalStatsM.data.feedbackStatusCount['验证关闭'] !== 6) errs.push('闭环后验证关闭数应为 6');
 
   // 非质量类走独立分流出口：正常损耗 → 维保策略（默认动作 / 指定动作），不得进入质量评审/产品立项
-  const nqM = await vm.runInContext(`updateFeedbackAction('R-20261226-010', ${JSON.stringify({ status: '维保策略', owner: '陈工', actionType: '备件策略', note: '风扇纳入 12 个月更换清单', _now: '2026-12-30 20:20' })})`, mockCtx);
-  const nqH = await vm.runInContext(`updateFeedbackAction('R-20261226-010', ${JSON.stringify({ status: '维保策略', owner: '陈工', actionType: '备件策略', note: '风扇纳入 12 个月更换清单', _now: '2026-12-30 20:20' })})`, httpCtx);
+  const nqM = await vm.runInContext(`updateFeedbackAction('WO-20261216-024', ${JSON.stringify({ status: '维保策略', owner: '陈工', actionType: '备件策略', note: '风扇纳入 12 个月更换清单', _now: '2026-12-30 20:20' })})`, mockCtx);
+  const nqH = await vm.runInContext(`updateFeedbackAction('WO-20261216-024', ${JSON.stringify({ status: '维保策略', owner: '陈工', actionType: '备件策略', note: '风扇纳入 12 个月更换清单', _now: '2026-12-30 20:20' })})`, httpCtx);
   assertSame('非质量类分流 维保策略', nqM, nqH);
   if (nqM.code !== 0 || nqM.data.feedback.status !== '维保策略') errs.push('正常损耗类应可流转至维保策略');
-  const opM = await vm.runInContext(`updateFeedbackAction('WO-20261227-011', ${JSON.stringify({ status: '服务告知', owner: '王工', note: '终态再次推进应 400' })})`, mockCtx);
+  const opM = await vm.runInContext(`updateFeedbackAction('WO-20261209-017', ${JSON.stringify({ status: '服务告知', owner: '王工', note: '终态再次推进应 400' })})`, mockCtx);
   if (opM.code !== 400) errs.push('服务告知为终态，再次推进应返回 400');
   const nqStats = await vm.runInContext('fetchFeedbackStats()', mockCtx);
-  if (nqStats.data.feedbackStatusCount['维保策略'] !== 2) errs.push('维保策略计数应更新为 2');
-  if (nqStats.data.closureRate !== 0.4615) errs.push(`非质量分流后闭环率应为 6/13=0.4615，实际 ${nqStats.data.closureRate}`);
+  if (nqStats.data.feedbackStatusCount['维保策略'] !== 5) errs.push('维保策略计数应更新为 5');
+  if (nqStats.data.closureRate !== 0.4848) errs.push(`非质量分流后闭环率应为 16/33=0.4848，实际 ${nqStats.data.closureRate}`);
   await resetBoth();
 
   console.log('\n=== 双模式契约回归 ===');

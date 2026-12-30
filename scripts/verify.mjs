@@ -260,7 +260,9 @@ gate('data-sync', (errs) => {
   if (!/aftersales-data\.js/.test(read('aftersales.html'))) errs.push('aftersales.html: 须引用生成数据文件 aftersales-data.js');
   // SPEC-13/14 诊断记录种子数据源校验
   const seeds = JSON.parse(read('service-records-seed.json'));
-  if (seeds.length !== 12) errs.push(`service-records-seed.json 应含 12 条脱敏种子，实际 ${seeds.length}`);
+  if (seeds.length !== 32) errs.push(`service-records-seed.json 应含 32 条脱敏种子，实际 ${seeds.length}`);
+  const afCases = JSON.parse(read('aftersales-cases.json')).cases;
+  const kbTitles = new Set(afCases.flatMap((c) => c.candidates.map((x) => x.title)));
   const STATUSES = new Set(['待分流', '质量评审', '产品立项', '验证关闭', '服务告知', '维保策略', '现场整改']);
   const CLASSES = new Set(['quality', 'operation', 'wear', 'environment']);
   const STATUS_CLASS = { '质量评审': 'quality', '产品立项': 'quality', '验证关闭': 'quality', '服务告知': 'operation', '维保策略': 'wear', '现场整改': 'environment' };
@@ -273,6 +275,13 @@ gate('data-sync', (errs) => {
     if (!CLASSES.has(r.faultClass)) errs.push(`种子 ${r.workOrderNo}: 归因分类非法（须为 quality/operation/wear/environment）`);
     if (!['kb', 'custom'].includes(r.confirmMode) || !['power_on', 'disassemble'].includes(r.verifyType)) errs.push(`种子 ${r.workOrderNo}: 确认方式或验证档位非法`);
     if (!r.confirmedRootCause || !r.verifyEvidence) errs.push(`种子 ${r.workOrderNo}: 缺少已确认根因或验证依据`);
+    if (r.confirmMode === 'custom') {
+      if (kbTitles.has(r.confirmedRootCause)) errs.push(`种子 ${r.workOrderNo}: 人工归因却复用知识库候选标题「${r.confirmedRootCause}」，会虚高知识库盲区率`);
+      if (r.confirmedRank !== 'custom') errs.push(`种子 ${r.workOrderNo}: custom 记录 confirmedRank 应为 custom`);
+    } else if (r.confirmMode === 'kb') {
+      if (!kbTitles.has(r.confirmedRootCause)) errs.push(`种子 ${r.workOrderNo}: kb 记录根因不在知识库候选题库中「${r.confirmedRootCause}」`);
+      if (![1, 2, 3].includes(r.confirmedRank)) errs.push(`种子 ${r.workOrderNo}: kb 记录 confirmedRank 应为 1~3`);
+    }
     if (!r.feedback || !STATUSES.has(r.feedback.status)) errs.push(`种子 ${r.workOrderNo}: 反哺状态非法`);
     else if (STATUS_CLASS[r.feedback.status] && STATUS_CLASS[r.feedback.status] !== r.faultClass) {
       errs.push(`种子 ${r.workOrderNo}: 状态「${r.feedback.status}」与归因分类 ${r.faultClass} 不匹配（分流状态机按类分叉）`);
