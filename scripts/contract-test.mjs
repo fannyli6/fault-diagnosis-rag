@@ -116,7 +116,7 @@ try {
   const notFound = await vm.runInContext(`apiRequest('GET', '/api/not-exist')`, httpCtx);
   if (notFound.code !== 404) errs.push(`未知路径应返回 404，实际 ${notFound.code}`);
 
-  // 5. SPEC-11 售后四步诊断双模式回归（6 正例 + 2 未命中）
+  // 5. SPEC-11 售后四步诊断双模式回归（12 正例 + 2 未命中）
   const asData = JSON.parse(fs.readFileSync(path.join(ROOT, 'aftersales-cases.json'), 'utf8'));
   const asAll = asData.cases.concat(asData.edgeCases);
   const docIds = new Set(asData.docs.map((d) => d.id));
@@ -157,7 +157,7 @@ try {
   assertSame('售后目录 aftersalesCatalog', catMock, catHttp);
 
   console.log('\n=== 双模式契约回归 ===');
-  console.log(`用例: ${cases.length}/27 | 只读接口: ${getters.length}/7 | 未命中: 2/2 | 错误码: 5/5 | 售后: ${asPositive}/6 正例 + ${asMiss}/2 未命中 + 目录`);
+  console.log(`用例: ${cases.length}/27 | 只读接口: ${getters.length}/7 | 未命中: 2/2 | 错误码: 5/5 | 售后: ${asPositive}/${asData.cases.length} 正例 + ${asMiss}/${asData.edgeCases.length} 未命中 + 目录`);
   if (errs.length) {
     console.log(`✗ FAIL (${errs.length})`);
     errs.forEach((e) => console.log('   - ' + e));

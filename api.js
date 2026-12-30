@@ -189,6 +189,7 @@ async function aftersalesCatalog() {
           id: c.id,
           category: c.category,
           categoryLabel: c.categoryLabel,
+          alarmGroup: c.alarmGroup || '',
           workOrderType: c.workOrderType,
           phenomena: c.phenomena.join('；'),
           general: !!c.general

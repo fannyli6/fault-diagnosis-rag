@@ -194,13 +194,14 @@ gate('data-sync', (errs) => {
   if (/var docMap = \{/.test(read('index.html'))) errs.push('index.html: 来源映射不得硬编码，须引用 source-ref-map.js');
   // SPEC-11 售后数据源校验
   const as = JSON.parse(read('aftersales-cases.json'));
-  if (as.cases.length !== 6) errs.push(`aftersales-cases.json 正例应为 6 条，实际 ${as.cases.length}`);
+  if (as.cases.length !== 12) errs.push(`aftersales-cases.json 正例应为 12 条，实际 ${as.cases.length}`);
   if (as.edgeCases.length !== 2) errs.push(`aftersales-cases.json 边界用例应为 2 条，实际 ${as.edgeCases.length}`);
-  if (as.docs.length !== 6) errs.push(`aftersales-cases.json 来源文档应为 6 条，实际 ${as.docs.length}`);
+  if (as.docs.length !== 9) errs.push(`aftersales-cases.json 来源文档应为 9 条，实际 ${as.docs.length}`);
   const docIds = new Set(as.docs.map((d) => d.id));
   for (const d of as.docs) if (!/^D1\d{2}$/.test(d.id)) errs.push(`售后文档 ID 非法 ${d.id}`);
   for (const c of as.cases) {
     if (!['VFD', 'ELV', 'PLC'].includes(c.category)) errs.push(`售后用例 ${c.id}: category 非法`);
+    if (!c.alarmGroup) errs.push(`售后用例 ${c.id}: 缺少告警族 alarmGroup`);
     if (!['WO', 'R-'].includes(c.workOrderType)) errs.push(`售后用例 ${c.id}: workOrderType 非法`);
     if (c.candidates.length !== 3) errs.push(`售后用例 ${c.id}: 候选应为 3 条`);
     const vt = new Set();
@@ -214,6 +215,19 @@ gate('data-sync', (errs) => {
     if (!c.action || c.action.steps.length < 2 || !c.action.riskNote) errs.push(`售后用例 ${c.id}: 处置建议不完整`);
   }
   for (const e of as.edgeCases) if (e.general !== true) errs.push(`售后边界用例 ${e.id}: 必须标记 general=true`);
+  // SPEC-11 电梯控制柜 6 类告警族覆盖 + WO/R- 各 4 条
+  const elv = as.cases.filter((c) => c.category === 'ELV');
+  const EXPECTED_ELV_GROUPS = ['门系统', '安全回路', '抱闸与曳引', '平层与井道信号', '驱动与功率', '电源与通讯'];
+  if (elv.length !== 8) errs.push(`电梯控制柜案例应为 8 条，实际 ${elv.length}`);
+  for (const g of EXPECTED_ELV_GROUPS) {
+    if (!elv.some((c) => c.alarmGroup === g)) errs.push(`电梯控制柜缺少告警族 ${g}（11 §3.3）`);
+  }
+  for (const wot of ['WO', 'R-']) {
+    if (elv.filter((c) => c.workOrderType === wot).length !== 4) errs.push(`电梯控制柜 ${wot} 案例应为 4 条`);
+  }
+  if (!/function renderShortcuts\(/.test(read('aftersales.html')) || !/function switchWo\(/.test(read('aftersales.html'))) {
+    errs.push('aftersales.html: 缺少工单切换即时反馈与快捷样例过滤（11 §5.2）');
+  }
   if (!/aftersales-data\.js/.test(read('aftersales.html'))) errs.push('aftersales.html: 须引用生成数据文件 aftersales-data.js');
 });
 

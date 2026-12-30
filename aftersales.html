@@ -288,7 +288,7 @@ function resetDiag() {
 
 async function runFrom(phenomena, category, wo) {
   if (category != null) { AS.category = category; document.getElementById('catSelect').value = category; }
-  if (wo != null) { AS.wo = wo; updateWoSeg(); }
+  if (wo != null) { AS.wo = wo; updateWoSeg(); renderShortcuts(); }
   document.getElementById('phenomenaInput').value = phenomena;
   var resp = await window.aftersalesDiagnose(phenomena, { category: AS.category, workOrderType: AS.wo });
   if (resp.code !== 0) {
@@ -306,15 +306,51 @@ function updateWoSeg() {
   document.querySelectorAll('#woSeg button').forEach(function (b) {
     b.classList.toggle('active', b.dataset.wo === AS.wo);
   });
+  document.getElementById('phenomenaInput').placeholder = AS.wo === 'R-'
+    ? '例如：上电无显示，风扇不转（寄回维修 R-）'
+    : '例如：上电报 Err23，电机抖动（现场服务 WO）';
+}
+
+function renderShortcuts() {
+  var sc = document.getElementById('shortcuts');
+  var all = (AS.catalog && AS.catalog.shortcuts) || [];
+  var list = all.filter(function (s) { return s.general || !s.workOrderType || s.workOrderType === AS.wo; });
+  var positives = list.filter(function (s) { return !s.general; }).length;
+  sc.innerHTML = '<div class="sc-title">快捷演示样例 · ' + esc(AS.wo === 'R-' ? '寄回维修 R-' : '现场服务 WO') +
+    '（' + positives + ' 条正例 + ' + (list.length - positives) + ' 条边界，点击即跑）</div>';
+  list.forEach(function (s) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'sc-btn' + (s.general ? ' edge' : '');
+    btn.innerHTML = esc(s.phenomena) + '<span class="sc-meta">' + esc(s.id) + ' · ' +
+      esc(s.categoryLabel || '通用') + ' · ' +
+      (s.general ? '未命中边界' : (s.workOrderType === 'WO' ? '现场服务' : '寄回维修')) +
+      (s.alarmGroup ? ' · ' + esc(s.alarmGroup) : '') + '</span>';
+    btn.onclick = function () { runFrom(s.phenomena, s.category || '', AS.wo); };
+    sc.appendChild(btn);
+  });
+}
+
+async function switchWo(wo) {
+  AS.wo = wo;
+  updateWoSeg();
+  renderShortcuts();
+  var q = document.getElementById('phenomenaInput').value.trim();
+  if (q) await runFrom(q, AS.category, AS.wo);
 }
 
 async function init() {
   document.getElementById('appNav').innerHTML = renderNav('aftersales');
   document.getElementById('modeBadge').textContent = (typeof API_MODE !== 'undefined' && API_MODE === 'http') ? 'HTTP 模式' : '演示态 · mock';
+  updateWoSeg();
   document.querySelectorAll('#woSeg button').forEach(function (b) {
-    b.onclick = function () { AS.wo = b.dataset.wo; updateWoSeg(); };
+    b.onclick = function () { switchWo(b.dataset.wo); };
   });
-  document.getElementById('catSelect').onchange = function (e) { AS.category = e.target.value; };
+  document.getElementById('catSelect').onchange = function (e) {
+    AS.category = e.target.value;
+    var q = document.getElementById('phenomenaInput').value.trim();
+    if (q) runFrom(q, AS.category, AS.wo);
+  };
   document.getElementById('runBtn').onclick = function () {
     var q = document.getElementById('phenomenaInput').value.trim();
     if (!q) return;
@@ -334,18 +370,7 @@ async function init() {
       opt.textContent = c.label;
       sel.appendChild(opt);
     });
-    var sc = document.getElementById('shortcuts');
-    sc.innerHTML = '<div class="sc-title">快捷演示样例（点击即跑）</div>';
-    (resp.data.shortcuts || []).forEach(function (s) {
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'sc-btn' + (s.general ? ' edge' : '');
-      btn.innerHTML = esc(s.phenomena) + '<span class="sc-meta">' + esc(s.id) + ' · ' +
-        esc(s.categoryLabel) + ' · ' + esc(s.workOrderType === 'WO' ? '现场服务' : '寄回维修') +
-        (s.general ? ' · 未命中边界' : '') + '</span>';
-      btn.onclick = function () { runFrom(s.phenomena, s.category || '', s.workOrderType); };
-      sc.appendChild(btn);
-    });
+    renderShortcuts();
   }
   renderSteps();
   renderResult();
