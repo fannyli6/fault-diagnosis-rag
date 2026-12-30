@@ -13,27 +13,36 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const errs = [];
 
 function makeEl(id) {
-  return {
+  const el = {
     id,
-    innerHTML: '',
     textContent: '',
     value: '',
     dataset: {},
     style: {},
+    children: [],
     classList: { add() {}, remove() {}, toggle() {} },
-    appendChild() {},
+    appendChild(child) { this.children.push(child); },
     onclick: null,
     onchange: null,
+    _innerHTML: '',
+    get innerHTML() { return this._innerHTML; },
+    set innerHTML(v) { this._innerHTML = v; this.children = []; },
   };
+  return el;
 }
 
 const els = new Map();
+const woButtons = ['WO', 'R-'].map((w) => {
+  const b = makeEl('wo-' + w);
+  b.dataset.wo = w;
+  return b;
+});
 const document = {
   getElementById(id) {
     if (!els.has(id)) els.set(id, makeEl(id));
     return els.get(id);
   },
-  querySelectorAll() { return []; },
+  querySelectorAll(sel) { return sel === '#woSeg button' ? woButtons : []; },
   createElement() { return makeEl('dyn'); },
 };
 
@@ -86,6 +95,24 @@ await vm.runInContext('runFrom("今天天气怎么样？", "", "WO")', ctx);
 expect(result().includes('未检索到知识库依据 · 大模型通用回答 · 仅供参考'), '未命中应显示统一兜底文案');
 expect(!result().includes('根因分析'), '未命中不得渲染根因分析');
 expect(!result().includes('处置建议'), '未命中不得渲染处置建议');
+
+// SPEC-11 工单切换即时反馈 + 快捷样例按工单类型过滤（R- 可测试性回归）
+await new Promise((r) => setImmediate(r));
+const shortcuts = () => document.getElementById('shortcuts');
+const scText = () => shortcuts().children.map((c) => c.innerHTML).join('\n');
+await vm.runInContext('switchWo("R-")', ctx);
+await new Promise((r) => setImmediate(r));
+expect(shortcuts().innerHTML.includes('寄回维修 R-'), '切换 R- 后快捷样例标题应显示寄回维修');
+expect(!scText().includes('AS-ELV-01') && !scText().includes('AS-ELV-03'), 'R- 快捷样例不应包含 WO 正例');
+expect(scText().includes('AS-ELV-04') && scText().includes('AS-ELV-06') && scText().includes('AS-ELV-08'), 'R- 快捷样例应包含新增 ELV 案例');
+expect(document.getElementById('phenomenaInput').placeholder.includes('寄回维修'), '切换 R- 应更新输入框引导');
+// 已有输入时切换工单类型应自动重跑
+await vm.runInContext('runFrom("上电无显示；风扇不转", "VFD", "WO")', ctx);
+expect(result().includes('未检索到知识库依据'), 'WO 下输入 R- 现象应判未命中，不跨类型冒答');
+await vm.runInContext('switchWo("R-")', ctx);
+await new Promise((r) => setImmediate(r));
+expect(result().includes('输入电源与开关电源回路'), '切换 R- 后应自动按新工单类型重跑并命中');
+expect(result().includes('寄回维修 R-'), '重跑结果应标注寄回维修 R-');
 
 console.log('\n=== 售后四步诊断页面状态机 ===');
 if (errs.length) {
