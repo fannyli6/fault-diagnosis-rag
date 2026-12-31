@@ -18,13 +18,36 @@
 .rec-table tbody tr.selected{background:rgba(59,130,246,.06)}
 .rec-no{font-family:var(--font-mono);font-weight:600;color:var(--primary);white-space:nowrap}
 .rec-clamp{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.rec-detail{margin-top:18px}
+.rec-sub{font-size:11px;color:var(--text-sub)}
+.rec-op{white-space:nowrap}
+.rec-view-btn{padding:5px 10px;font-size:12px}
+.rec-modal-mask{position:fixed;inset:0;background:rgba(15,23,42,.45);display:none;align-items:flex-start;justify-content:center;padding:36px 16px;overflow-y:auto;z-index:300}
+.rec-modal{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);width:min(920px,100%);max-height:calc(100vh - 72px);overflow-y:auto;box-shadow:var(--shadow-lg)}
+.rec-modal-head{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:10px;padding:14px 18px;background:var(--surface);border-bottom:1px solid var(--border)}
+.rec-modal-head h3{flex:1;margin:0;font-size:15px;color:var(--text)}
+.rec-modal-close{border:none;background:transparent;color:var(--text-sub);font-size:16px;line-height:1;padding:5px 8px;border-radius:var(--radius-sm);cursor:pointer}
+.rec-modal-close:hover{background:var(--surface2);color:var(--text)}
+.rec-modal-body{padding:16px 18px 20px}
 .rec-detail-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
 @media(max-width:900px){.rec-detail-grid{grid-template-columns:1fr}}
 .rec-kv{border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px 12px;background:var(--surface2)}
 .rec-kv .k{font-size:11px;color:var(--text-sub);margin-bottom:4px}
 .rec-kv .v{font-size:13px;color:var(--text);line-height:1.5}
 .rec-timeline{border-left:2px solid var(--primary);padding-left:14px;margin-top:12px;font-size:12px;color:var(--text-sub)}
+.rec-log-hint{font-size:12px;color:var(--text-sub);margin-bottom:12px;padding:8px 12px;border:1px solid rgba(59,130,246,.25);background:rgba(59,130,246,.05);border-radius:var(--radius-sm)}
+.log-timeline{border-left:2px solid var(--border);padding-left:16px;margin:10px 0 14px}
+.log-item{position:relative;margin-bottom:12px;font-size:12px}
+.log-item:before{content:'';position:absolute;left:-21px;top:5px;width:9px;height:9px;border-radius:50%;background:var(--primary);border:2px solid var(--surface)}
+.log-item .lg-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;color:var(--text)}
+.log-item .lg-date{font-family:var(--font-mono);font-weight:600;color:var(--primary)}
+.log-item .lg-content{margin:4px 0;color:var(--text);line-height:1.5}
+.log-item .lg-meta{font-size:11px;color:var(--text-sub)}
+.log-form{border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface2);padding:12px}
+.log-form-title{font-size:12px;font-weight:600;color:var(--text);margin-bottom:8px}
+.log-form-row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.log-form input,.log-form select{flex:1;min-width:130px;padding:7px 9px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);color:var(--text);font-size:12px;font-family:inherit}
+.log-err{font-size:12px;color:#b91c1c;margin-bottom:8px;display:none}
+.log-toast{font-size:12px;color:#047857;margin:10px 0 0;display:none}
 </style>
 </head>
 <body data-page="records">
@@ -42,6 +65,8 @@
   </div>
 
   <div class="stat-row" id="recStats"></div>
+  <div class="rec-log-hint" id="recLogHint"></div>
+  <div class="log-toast" id="logToast"></div>
 
   <section class="card">
     <div class="card-header"><h3>记录列表</h3><span class="badge badge-blue">SPEC-13</span></div>
@@ -61,16 +86,26 @@
       <div style="overflow-x:auto">
         <table class="rec-table">
           <thead><tr>
-            <th>工单号</th><th>类型</th><th>设备</th><th>归因分类</th><th>报修现象</th><th>部件定位</th><th>已确认根因</th><th>来源</th><th>验证档位</th><th>工程师 / 时间</th><th>分流状态</th>
+            <th>工单</th><th>设备</th><th>归因分类</th><th>报修现象</th><th>已确认根因</th><th>来源 / 验证档位</th><th>服务日志</th><th>分流状态</th><th>操作</th>
           </tr></thead>
           <tbody id="recRows"></tbody>
         </table>
       </div>
-      <div class="rec-detail" id="recDetail"></div>
     </div>
   </section>
 </main>
 </div>
+</div>
+
+<div class="rec-modal-mask" id="recModal" onclick="if(event.target===this)closeDetail()">
+  <div class="rec-modal" role="dialog" aria-modal="true" aria-labelledby="recModalTitle">
+    <div class="rec-modal-head">
+      <h3 id="recModalTitle">记录详情</h3>
+      <span id="recModalStatus"></span>
+      <button class="rec-modal-close" type="button" title="关闭" onclick="closeDetail()">✕</button>
+    </div>
+    <div class="rec-modal-body" id="recDetail"></div>
+  </div>
 </div>
 
 <script src="mock.js"></script>
@@ -115,8 +150,12 @@ async function loadRecords() {
   var resp = await window.fetchServiceRecords(filters());
   REC.rows = resp.code === 0 ? resp.data : [];
   renderStats(all);
+  renderLogHint(all);
   renderRows();
-  if (REC.selected) renderDetail();
+  if (REC.selected) {
+    renderDetail();
+    if (REC.rows.some(function (x) { return x.workOrderNo === REC.selected; })) showModal();
+  }
 }
 
 function renderStats(all) {
@@ -133,40 +172,140 @@ function renderStats(all) {
 function renderRows() {
   var box = document.getElementById('recRows');
   if (!REC.rows.length) {
-    box.innerHTML = '<tr><td colspan="11"><div class="empty-state">当前筛选下无诊断记录；在「售后诊断」页按验证方法确认根因后自动归档。</div></td></tr>';
+    box.innerHTML = '<tr><td colspan="9"><div class="empty-state">当前筛选下无诊断记录；在「售后诊断」页按验证方法确认根因后自动归档。</div></td></tr>';
     return;
   }
   box.innerHTML = REC.rows.map(function (r) {
     var cls = REC.selected === r.workOrderNo ? ' class="selected"' : '';
     var vt = r.verifyType === 'disassemble' ? '拆机量测' : '上电 / 目检';
     return '<tr' + cls + ' onclick="selectRow(\'' + esc(r.workOrderNo) + '\')">' +
-      '<td class="rec-no">' + esc(r.workOrderNo) + '</td>' +
-      '<td>' + esc(r.workOrderType === 'R-' ? '寄回维修 R-' : '现场服务 WO') + '</td>' +
+      '<td><span class="rec-no">' + esc(r.workOrderNo) + '</span><br><span class="rec-sub">' + esc(r.workOrderType === 'R-' ? '寄回维修 R-' : '现场服务 WO') + '</span></td>' +
       '<td>' + esc(r.categoryLabel || r.category || '—') + '</td>' +
       '<td>' + faultClassBadge(r.faultClass) + '</td>' +
       '<td class="rec-clamp" title="' + esc((r.phenomena || []).join('；')) + '">' + esc((r.phenomena || []).join('；')) + '</td>' +
-      '<td class="rec-clamp">' + esc(r.locatedPart) + '</td>' +
-      '<td class="rec-clamp">' + esc(r.confirmedRootCause) + '</td>' +
-      '<td>' + (r.confirmMode === 'custom' ? '<span class="badge badge-orange">人工归因</span>' : '<span class="badge badge-green">知识库 #' + esc(r.confirmedRank) + '</span>') + '</td>' +
-      '<td>' + esc(vt) + '</td>' +
-      '<td>' + esc(r.engineer) + '<br><span style="color:var(--text-sub);font-size:11px">' + esc(r.createdAt) + '</span></td>' +
-      '<td>' + statusBadge(r.feedback && r.feedback.status) + '</td></tr>';
+      '<td class="rec-clamp" title="' + esc(r.confirmedRootCause) + '">' + esc(r.confirmedRootCause) + '</td>' +
+      '<td>' + (r.confirmMode === 'custom' ? '<span class="badge badge-orange">人工归因</span>' : '<span class="badge badge-green">知识库 #' + esc(r.confirmedRank) + '</span>') +
+      '<br><span class="rec-sub">' + esc(vt) + '</span></td>' +
+      '<td>' + serviceLogCell(r) + '</td>' +
+      '<td>' + statusBadge(r.feedback && r.feedback.status) + '</td>' +
+      '<td class="rec-op"><button class="btn btn-ghost rec-view-btn" type="button" onclick="event.stopPropagation();selectRow(\'' + esc(r.workOrderNo) + '\')">查看</button></td></tr>';
   }).join('');
+}
+
+function logDays(r) { return serviceLogDays(r.serviceLogs || []); }
+
+function serviceLogCell(r) {
+  var logs = r.serviceLogs || [];
+  var d = logDays(r);
+  return '<span class="badge ' + (d > 1 ? 'badge-orange' : 'badge-gray') + '">' + d + ' 天 / ' + logs.length + ' 条</span>';
+}
+
+function renderLogHint(all) {
+  var logs = all.reduce(function (a, r) { return a.concat(r.serviceLogs || []); }, []);
+  var days = all.reduce(function (n, r) { return n + logDays(r); }, 0);
+  var multi = all.filter(function (r) { return logDays(r) > 1; }).length;
+  document.getElementById('recLogHint').innerHTML = '<strong>服务日志：</strong>' + logs.length + ' 条日志 / ' + days +
+    ' 个服务日 / ' + multi + ' 个多天工单；同一工单可有多天日志，<strong>统计口径仍按工单</strong>，日志不参与根因排行与闭环率。';
+}
+
+function logCard(r) {
+  var logs = sortServiceLogs(r.serviceLogs || []);
+  var d = logDays(r);
+  var timeline = logs.map(function (l) {
+    return '<div class="log-item"><div class="lg-head"><span class="lg-date">' + esc(l.date) + '</span>' +
+      '<span class="badge badge-blue">' + esc(l.stage) + '</span>' +
+      '<span class="badge ' + (l.result === '已闭环' ? 'badge-green' : 'badge-gray') + '">' + esc(l.result) + '</span></div>' +
+      '<div class="lg-content">' + esc(l.content) + '</div>' +
+      '<div class="lg-meta">' + esc(l.logId) + ' · ' + esc(l.engineer) + ' · 工时 ' + esc(l.hours) + ' h</div></div>';
+  }).join('');
+  return '<div class="card" style="margin-top:14px"><div class="card-header"><h3>服务日志 · ' + d + ' 天 / ' + logs.length + ' 条</h3>' +
+    '<span class="badge badge-gray">工单 1:N</span></div><div class="card-body">' +
+    '<div class="rec-log-hint" style="margin-bottom:10px">一个服务工单可跨多天、同日多次到场；日志只记过程证据，' +
+    '工单级根因、归因分类与反哺状态唯一，服务天数按日期去重（同日多条只算 1 天）。</div>' +
+    '<div class="log-timeline">' + (timeline || '<div class="empty-state">暂无服务日志</div>') + '</div>' +
+    logFormHtml(r) + '</div></div>';
+}
+
+function nextLogDate(logs) {
+  function pad2(n) { return n < 10 ? '0' + n : String(n); }
+  var base = (logs && logs.length) ? logs[logs.length - 1].date : new Date().toISOString().slice(0, 10);
+  var dt = new Date(base + 'T00:00:00');
+  dt.setDate(dt.getDate() + 1);
+  return dt.getFullYear() + '-' + pad2(dt.getMonth() + 1) + '-' + pad2(dt.getDate());
+}
+
+function logFormHtml(r) {
+  return '<div class="log-form"><div class="log-form-title">追加服务日志（演示态）</div>' +
+    '<div class="log-err" id="lgErr"></div>' +
+    '<div class="log-form-row">' +
+    '<input type="date" id="lgDate" value="' + esc(nextLogDate(r.serviceLogs || [])) + '">' +
+    '<select id="lgStage">' + SERVICE_LOG_STAGES.map(function (s) { return '<option value="' + esc(s) + '">' + esc(s) + '</option>'; }).join('') + '</select>' +
+    '<input type="text" id="lgEngineer" value="' + esc(r.engineer || '李工') + '" placeholder="服务工程师">' +
+    '</div><div class="log-form-row">' +
+    '<input type="text" id="lgContent" placeholder="当日服务内容（必填）">' +
+    '<select id="lgResult">' + SERVICE_LOG_RESULTS.map(function (s) { return '<option value="' + esc(s) + '"' + (s === '待复测' ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select>' +
+    '<input type="number" id="lgHours" value="2" min="0" step="0.5" placeholder="工时 h">' +
+    '</div><button class="btn btn-primary" style="padding:6px 12px;font-size:12px" type="button" onclick="submitLog(\'' + esc(r.workOrderNo) + '\')">追加日志</button></div>';
+}
+
+async function submitLog(no) {
+  var err = document.getElementById('lgErr');
+  var date = (document.getElementById('lgDate').value || '').trim();
+  var stage = document.getElementById('lgStage').value;
+  var engineer = (document.getElementById('lgEngineer').value || '').trim();
+  var content = (document.getElementById('lgContent').value || '').trim();
+  var result = document.getElementById('lgResult').value;
+  var hours = Number(document.getElementById('lgHours').value || 0);
+  if (!date || !content) {
+    err.textContent = '服务日期与当日服务内容为必填';
+    err.style.display = 'block';
+    return;
+  }
+  var resp = await window.appendServiceLog(no, { date: date, stage: stage, engineer: engineer, content: content, result: result, hours: hours });
+  if (!resp || resp.code !== 0) {
+    err.textContent = (resp && resp.error) || '追加服务日志失败';
+    err.style.display = 'block';
+    return;
+  }
+  var toast = document.getElementById('logToast');
+  toast.textContent = '已向 ' + no + ' 追加 ' + date + ' 的服务日志；统计口径仍按工单';
+  toast.style.display = 'block';
+  await loadRecords();
+}
+
+function showModal() {
+  var m = document.getElementById('recModal');
+  if (m && m.style) m.style.display = 'flex';
+  if (document.body && document.body.style) document.body.style.overflow = 'hidden';
+}
+
+function hideModal() {
+  var m = document.getElementById('recModal');
+  if (m && m.style) m.style.display = 'none';
+  if (document.body && document.body.style) document.body.style.overflow = '';
 }
 
 function selectRow(no) {
   REC.selected = no;
   renderRows();
   renderDetail();
+  if (REC.selected && REC.rows.some(function (x) { return x.workOrderNo === REC.selected; })) showModal();
+}
+
+function closeDetail() {
+  REC.selected = null;
+  hideModal();
+  renderRows();
 }
 
 function renderDetail() {
   var r = REC.rows.filter(function (x) { return x.workOrderNo === REC.selected; })[0];
-  if (!r) { document.getElementById('recDetail').innerHTML = ''; return; }
+  if (!r) { document.getElementById('recDetail').innerHTML = ''; hideModal(); return; }
   var fb = r.feedback || {};
+  document.getElementById('recModalTitle').textContent = '记录详情 · ' + r.workOrderNo + '（' + (r.workOrderType === 'R-' ? '寄回维修 R-' : '现场服务 WO') + '）';
+  document.getElementById('recModalStatus').innerHTML = statusBadge(fb.status);
   document.getElementById('recDetail').innerHTML =
-    '<div class="card"><div class="card-header"><h3>记录详情 · ' + esc(r.workOrderNo) + '</h3>' +
-    statusBadge(fb.status) + '</div><div class="card-body">' +
+    '<div>' +
     '<div class="rec-detail-grid">' +
     kv('归因分类 / 反哺流向', faultClassLabel(r.faultClass || 'quality') + ' · 流向「' + (FAULT_CLASS_META[r.faultClass || 'quality'] || FAULT_CLASS_META.quality).route + '」') +
     kv('报修现象', (r.phenomena || []).join('；')) +
@@ -181,7 +320,7 @@ function renderDetail() {
     ' · 动作：' + esc(fb.actionType || '待填写') + '<br>' +
     (fb.note ? '备注：' + esc(fb.note) + ' · ' : '') + '更新于 ' + esc(fb.updatedAt || r.createdAt || '') +
     '<br><a href="feedback.html" style="color:var(--primary);font-weight:600">前往质量与产品反哺看板 →</a></div>' +
-    '</div></div>';
+    '</div>' + logCard(r);
 }
 
 function kv(k, v) {
@@ -189,14 +328,16 @@ function kv(k, v) {
 }
 
 function exportCsv() {
-  var head = ['工单号','工单类型','设备类别','归因分类','反哺流向','报修现象','部件定位','已确认根因','根因来源','验证依据','验证档位','工程师','归档时间','分流状态','责任人','分流动作'];
+  var head = ['工单号','工单类型','设备类别','归因分类','反哺流向','报修现象','部件定位','已确认根因','根因来源','验证依据','验证档位','工程师','归档时间','服务天数','日志条数','服务日志摘要','分流状态','责任人','分流动作'];
   var lines = [head.join(',')];
   REC.rows.forEach(function (r) {
     var cls = recordFaultClass(r);
     var cells = [r.workOrderNo, r.workOrderType, r.categoryLabel || r.category, faultClassLabel(cls), FAULT_CLASS_META[cls].route, (r.phenomena || []).join('；'),
       r.locatedPart, r.confirmedRootCause, r.confirmMode === 'custom' ? '人工归因' : '知识库',
       r.verifyEvidence, r.verifyType === 'disassemble' ? '拆机量测' : '上电/目检',
-      r.engineer, r.createdAt, r.feedback && r.feedback.status, r.feedback && r.feedback.owner, r.feedback && r.feedback.actionType];
+      r.engineer, r.createdAt, logDays(r), (r.serviceLogs || []).length,
+      (r.serviceLogs || []).map(function (l) { return l.date + ' ' + l.stage + '：' + l.content; }).join(' / '),
+      r.feedback && r.feedback.status, r.feedback && r.feedback.owner, r.feedback && r.feedback.actionType];
     lines.push(cells.map(function (c) { return '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"'; }).join(','));
   });
   var blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
@@ -224,6 +365,9 @@ async function init() {
     el.onchange = loadRecords;
     if (id === 'fKw') el.oninput = loadRecords;
   });
+  if (document.addEventListener) {
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeDetail(); });
+  }
   document.getElementById('exportBtn').onclick = exportCsv;
   document.getElementById('resetBtn').onclick = resetDemoRecords;
   var params = typeof URLSearchParams !== 'undefined' ? new URLSearchParams(location.search) : null;

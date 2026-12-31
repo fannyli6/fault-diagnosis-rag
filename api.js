@@ -344,6 +344,10 @@ var FEEDBACK_DEFAULT_ACTION = {
   '现场整改': '现场整改告知'
 };
 
+// 服务日志：一个工单 1:N 条（可能跨多天）。日志只记过程，不承载工单级根因结论与反哺状态
+var SERVICE_LOG_STAGES = ['首次到场排查', '带件/备件更换', '复测与验证', '客户沟通培训', '现场整改', '关闭确认'];
+var SERVICE_LOG_RESULTS = ['待备件', '待复测', '已恢复', '已闭环', '待评审'];
+
 function recordSeed() {
   return (typeof window !== 'undefined' && window.SERVICE_RECORDS_SEED) || [];
 }
@@ -417,6 +421,43 @@ function nextStatusesFor(record) {
   return (table[cur] || []).slice();
 }
 
+// 服务日志纯函数（mock/http 共用）：服务天数按 date 去重，同日多条日志只算 1 天
+function serviceLogDays(logs) {
+  var seen = {};
+  (logs || []).forEach(function (l) { if (l && l.date) seen[l.date] = true; });
+  return Object.keys(seen).length;
+}
+
+function normalizeServiceLogItem(raw, seq, fallbackEngineer, fallbackDate) {
+  var p = raw || {};
+  function pad2(n) { return n < 10 ? '0' + n : String(n); }
+  return {
+    logId: 'L' + pad2(seq),
+    date: String(p.date || fallbackDate || '').trim(),
+    engineer: String(p.engineer || fallbackEngineer || '李工'),
+    stage: String(p.stage || '').trim(),
+    content: String(p.content || '').trim(),
+    result: String(p.result || '').trim(),
+    hours: Number(p.hours) >= 0 ? Number(p.hours) : 0
+  };
+}
+
+function validateServiceLogItem(log) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(log.date) || isNaN(new Date(log.date + 'T00:00:00').getTime())) {
+    return { ok: false, error: '服务日期须为 YYYY-MM-DD 的合法日期' };
+  }
+  if (SERVICE_LOG_STAGES.indexOf(log.stage) === -1) return { ok: false, error: '服务阶段不在标准枚举内：' + (log.stage || '空') };
+  if (SERVICE_LOG_RESULTS.indexOf(log.result) === -1) return { ok: false, error: '当日结论不在标准枚举内：' + (log.result || '空') };
+  if (!log.content) return { ok: false, error: '服务日志内容必填' };
+  return { ok: true };
+}
+
+function sortServiceLogs(logs) {
+  return (logs || []).slice().sort(function (a, b) {
+    return a.date.localeCompare(b.date) || a.logId.localeCompare(b.logId);
+  });
+}
+
 // 纯函数：记录规范化与必填校验（mock/http 共用）
 function normalizeServiceRecord(payload, existing, now) {
   var p = payload || {};
@@ -431,6 +472,20 @@ function normalizeServiceRecord(payload, existing, now) {
   }
   var ts = now || recordNow();
   var mode = p.confirmMode === 'custom' ? 'custom' : 'kb';
+  // 工单级唯一诊断结论；服务日志只是过程证据（1:N），不得承载根因/归因/反哺状态
+  var rawLogs = Array.isArray(p.serviceLogs) ? p.serviceLogs : (prev.serviceLogs || []);
+  var eng = String(p.engineer || prev.engineer || '李工');
+  var logs = rawLogs.map(function (x, i) { return normalizeServiceLogItem(x, i + 1, eng, ts.slice(0, 10)); });
+  if (!logs.length) {
+    logs = [normalizeServiceLogItem({
+      date: ts.slice(0, 10), stage: '首次到场排查', result: '待评审', hours: 2,
+      content: '现场按验证方法完成检测与确认：' + ev.slice(0, 48) + (ev.length > 48 ? '…' : '')
+    }, 1, eng, ts.slice(0, 10))];
+  }
+  for (var li = 0; li < logs.length; li++) {
+    var lv = validateServiceLogItem(logs[li]);
+    if (!lv.ok) return { ok: false, code: 400, error: '服务日志非法：' + lv.error };
+  }
   var rec = {
     workOrderNo: no,
     workOrderType: wot,
@@ -446,8 +501,9 @@ function normalizeServiceRecord(payload, existing, now) {
       : (prev.confirmedRank != null ? prev.confirmedRank : (mode === 'custom' ? 'custom' : 1)),
     verifyEvidence: ev,
     verifyType: p.verifyType === 'disassemble' ? 'disassemble' : 'power_on',
-    engineer: String(p.engineer || prev.engineer || '李工'),
+    engineer: eng,
     createdAt: prev.createdAt || ts,
+    serviceLogs: sortServiceLogs(logs),
     feedback: prev.feedback || {
       status: '待分流', owner: '', actionType: '', note: '', updatedAt: ts
     },
@@ -508,6 +564,15 @@ function aggregateFeedbackStats(list) {
   var customCount = total - kbCount;
   var woCount = rows.filter(function (r) { return r.workOrderType === 'WO'; }).length;
   var disCount = rows.filter(function (r) { return r.verifyType === 'disassemble'; }).length;
+  // 服务日志派生指标：只反映服务成本，分母仍为工单数（total），不参与根因排行 / 重复告警 / 闭环率
+  var logRows = rows.reduce(function (a, r) { return a.concat(r.serviceLogs || []); }, []);
+  var serviceLogCount = logRows.length;
+  var serviceDaysTotal = rows.reduce(function (n, r) { return n + serviceLogDays(r.serviceLogs); }, 0);
+  var multiVisitCount = rows.filter(function (r) { return serviceLogDays(r.serviceLogs) > 1; }).length;
+  var serviceHoursTotal = Math.round(logRows.reduce(function (n, l) { return n + (Number(l.hours) || 0); }, 0) * 10) / 10;
+  var stageCount = {};
+  SERVICE_LOG_STAGES.forEach(function (s) { stageCount[s] = 0; });
+  logRows.forEach(function (l) { if (stageCount[l.stage] != null) stageCount[l.stage]++; });
 
   var classCount = {};
   FAULT_CLASSES.forEach(function (c) { classCount[c] = 0; });
@@ -570,6 +635,15 @@ function aggregateFeedbackStats(list) {
     woCount: woCount,
     rCount: total - woCount,
     disassembleRate: _ratio(disCount, total),
+    serviceLogCount: serviceLogCount,
+    serviceDaysTotal: serviceDaysTotal,
+    multiVisitCount: multiVisitCount,
+    multiVisitRate: _ratio(multiVisitCount, total),
+    avgServiceDays: total ? Math.round((serviceDaysTotal / total) * 100) / 100 : 0,
+    serviceHoursTotal: serviceHoursTotal,
+    serviceLogStageDist: SERVICE_LOG_STAGES.map(function (s) {
+      return { stage: s, count: stageCount[s], ratio: _ratio(stageCount[s], serviceLogCount) };
+    }),
     qualityRootCauseTop: _topBy(qualityRows, 'confirmedRootCause', 6),
     qualityPartTop: _topBy(qualityRows, 'locatedPart', 6),
     qualityPhenomenaTop: _topBy(qualityRows.map(function (r) {
@@ -621,6 +695,27 @@ function applyFeedbackAction(list, workOrderNo, payload, now) {
   return { ok: true, record: updated, list: rows };
 }
 
+// 纯函数：向已有工单追加一条服务日志（不改工单级诊断结论与反哺状态）
+function appendServiceLogToList(list, payload, now) {
+  var p = payload || {};
+  var no = String(p.workOrderNo || '').trim();
+  var rows = (list || []).slice();
+  var idx = -1;
+  for (var i = 0; i < rows.length; i++) if (rows[i].workOrderNo === no) { idx = i; break; }
+  if (idx === -1) return { ok: false, code: 404, error: '工单号不存在：' + no };
+  var existing = rows[idx].serviceLogs || [];
+  var ts = now || recordNow();
+  var log = normalizeServiceLogItem(p, existing.length + 1, rows[idx].engineer, String(ts).slice(0, 10));
+  var v = validateServiceLogItem(log);
+  if (!v.ok) return { ok: false, code: 400, error: v.error };
+  var updated = JSON.parse(JSON.stringify(rows[idx]));
+  updated.serviceLogs = sortServiceLogs(existing.concat([log]));
+  updated.audit = updated.audit || { recorded: true, feedbackTag: '待回流案例库' };
+  updated.audit.logAppendedAt = ts;
+  rows[idx] = updated;
+  return { ok: true, log: log, record: updated, list: rows };
+}
+
 function recordQuery(filters) {
   var f = filters || {};
   var parts = [];
@@ -650,6 +745,17 @@ async function createServiceRecord(payload) {
   if (existing) rows[i] = res.record; else rows.push(res.record);
   recordWrite(rows);
   return { code: 0, data: { record: res.record, deduped: res.deduped } };
+}
+
+// POST /api/service-logs — 向已有工单追加一条服务日志（多天服务日志，SPEC-13 v1.4）
+async function appendServiceLog(workOrderNo, payload) {
+  var body = Object.assign({ workOrderNo: workOrderNo }, payload || {});
+  if (API_MODE === 'http') return apiRequest('POST', '/api/service-logs', body);
+  await delay(120);
+  var res = appendServiceLogToList(recordRead(), body, (payload && payload._now) || recordNow());
+  if (!res.ok) { setApiError(res.code, res.error); return { code: res.code, data: null, error: res.error }; }
+  recordWrite(res.list);
+  return { code: 0, data: { log: res.log, record: res.record } };
 }
 
 // GET /api/feedback/stats — 质量/产品双视角统计（SPEC-14）

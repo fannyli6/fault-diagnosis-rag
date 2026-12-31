@@ -28,7 +28,18 @@ window.SERVICE_RECORDS_SEED = [
     "audit": {
       "recorded": true,
       "feedbackTag": "待回流案例库"
-    }
+    },
+    "serviceLogs": [
+      {
+        "logId": "L01",
+        "date": "2026-11-18",
+        "engineer": "李工",
+        "stage": "首次到场排查",
+        "content": "现场受理「上电报 Err23」，上电/目检初判指向「编码器反馈回路」，记录检测数据并拍照留档",
+        "result": "待评审",
+        "hours": 2
+      }
+    ]
   },
   {
     "workOrderNo": "R-20261120-002",
@@ -58,7 +69,36 @@ window.SERVICE_RECORDS_SEED = [
     "audit": {
       "recorded": true,
       "feedbackTag": "待回流案例库"
-    }
+    },
+    "serviceLogs": [
+      {
+        "logId": "L01",
+        "date": "2026-11-20",
+        "engineer": "王工",
+        "stage": "首次到场排查",
+        "content": "到件后开箱检测，复现「上电无显示」，初判指向「输入电源与开关电源回路」，记录检测数据并拍照留档",
+        "result": "待复测",
+        "hours": 5.5
+      },
+      {
+        "logId": "L02",
+        "date": "2026-11-21",
+        "engineer": "王工",
+        "stage": "带件/备件更换",
+        "content": "携备件到场，更换 / 紧固「输入电源与开关电源回路」相关部件并复核接线",
+        "result": "待复测",
+        "hours": 2.5
+      },
+      {
+        "logId": "L03",
+        "date": "2026-11-22",
+        "engineer": "王工",
+        "stage": "关闭确认",
+        "content": "连续运行观察无复现，服务结果经客户确认，工单关闭",
+        "result": "已闭环",
+        "hours": 4
+      }
+    ]
   },
   {
     "workOrderNo": "WO-20261122-003",
@@ -88,7 +128,27 @@ window.SERVICE_RECORDS_SEED = [
     "audit": {
       "recorded": true,
       "feedbackTag": "待回流案例库"
-    }
+    },
+    "serviceLogs": [
+      {
+        "logId": "L01",
+        "date": "2026-11-22",
+        "engineer": "陈工",
+        "stage": "首次到场排查",
+        "content": "现场受理「抱闸反馈开关异常」，上电/目检初判指向「抱闸机械制动与反馈回路」，记录检测数据并拍照留档",
+        "result": "待复测",
+        "hours": 4.5
+      },
+      {
+        "logId": "L02",
+        "date": "2026-11-23",
+        "engineer": "陈工",
+        "stage": "关闭确认",
+        "content": "连续运行观察无复现，服务结果经客户确认，工单关闭",
+        "result": "已闭环",
+        "hours": 6
+      }
+    ]
   },
   {
     "workOrderNo": "WO-20261123-004",
@@ -118,7 +178,36 @@ window.SERVICE_RECORDS_SEED = [
     "audit": {
       "recorded": true,
       "feedbackTag": "待回流案例库"
-    }
+    },
+    "serviceLogs": [
+      {
+        "logId": "L01",
+        "date": "2026-11-23",
+        "engineer": "陈工",
+        "stage": "首次到场排查",
+        "content": "现场受理「门机反复开关门」，上电/目检初判指向「门区磁开关与门机控制回路」，记录检测数据并拍照留档",
+        "result": "待复测",
+        "hours": 3.5
+      },
+      {
+        "logId": "L02",
+        "date": "2026-11-23",
+        "engineer": "陈工",
+        "stage": "复测与验证",
+        "content": "同日下午二次到场，按现场记录补充量测与处置",
+        "result": "待复测",
+        "hours": 3
+      },
+      {
+        "logId": "L03",
+        "date": "2026-11-24",
+        "engineer": "陈工",
+        "stage": "复测与验证",
+        "content": "按验证方法复测：上电目检门区磁开关支架偏移约 3mm，重新定位并紧固后关门恢复正常；…",
+        "result": "待评审",
+        "hours": 5
+      }
+    ]
   },
   {
     "workOrderNo": "WO-20261125-005",
@@ -148,7 +237,27 @@ window.SERVICE_RECORDS_SEED = [
     "audit": {
       "recorded": true,
       "feedbackTag": "待回流案例库"
-    }
+    },
+    "serviceLogs": [
+      {
+        "logId": "L01",
+        "date": "2026-11-25",
+        "engineer": "陈工",
+        "stage": "首次到场排查",
+        "content": "现场受理「上电即报安全回路断开」，上电/目检初判指向「安全回路与抱闸控制回路」，记录检测数据并拍照留档",
+        "result": "待复测",
+        "hours": 2.5
+      },
+      {
+        "logId": "L02",
+        "date": "2026-11-26",
+        "engineer": "陈工",
+        "stage": "复测与验证",
+        "content": "按验证方法复测：拆机量测安全回路各端子导通电阻，定位门锁触点氧化压降 1.8V；清洁…",
+        "result": "待评审",
+        "hours": 4
+      }
+    ]
   },
   {
     "workOrderNo": "WO-20261126-006",
@@ -178,7 +287,27 @@ window.SERVICE_RECORDS_SEED = [
     "audit": {
       "recorded": true,
       "feedbackTag": "待回流案例库"
-    }
+    },
+    "serviceLogs": [
+      {
+        "logId": "L01",
+        "date": "2026-11-26",
+        "engineer": "陈工",
+        "stage": "首次到场排查",
+        "content": "现场受理「底坑潮湿后安全回路偶发断开」，上电/目检初判指向「安全回路端子与底坑接线盒」，记录检测数据并拍照留档",
+        "result": "待复测",
+        "hours": 6
+      },
+      {
+        "logId": "L02",
+        "date": "2026-11-27",
+        "engineer": "陈工",
+        "stage": "关闭确认",
+        "content": "连续运行观察无复现，服务结果经客户确认，工单关闭",
+        "result": "已闭环",
+        "hours": 3
+      }
+    ]
   },
   {
     "workOrderNo": "R-20261127-007",
@@ -208,7 +337,27 @@ window.SERVICE_RECORDS_SEED = [
     "audit": {
       "recorded": true,
       "feedbackTag": "待回流案例库"
-    }
+    },
+    "serviceLogs": [
+      {
+        "logId": "L01",
+        "date": "2026-11-27",
+        "engineer": "周工",
+        "stage": "首次到场排查",
+        "content": "到件后开箱检测，复现「运行中报变频器过流跳停」，初判指向「曳引变频器功率驱动回路」，记录检测数据并拍照留档",
+        "result": "待复测",
+        "hours": 5
+      },
+      {
+        "logId": "L02",
+        "date": "2026-11-28",
+        "engineer": "周工",
+        "stage": "带件/备件更换",
+        "content": "携备件到场，更换 / 紧固「曳引变频器功率驱动回路」相关部件并复核接线",
+        "result": "待评审",
+        "hours": 2
+      }
+    ]
   },
   {
     "workOrderNo": "R-20261128-008",
@@ -238,7 +387,18 @@ window.SERVICE_RECORDS_SEED = [
     "audit": {
       "recorded": true,
       "feedbackTag": "待回流案例库"
-    }
+    },
+    "serviceLogs": [
+      {
+        "logId": "L01",
+        "date": "2026-11-28",
+        "engineer": "李工",
+        "stage": "首次到场排查",
+        "content": "到件后开箱检测，复现「连续运行 2 小时后报过热」，初判指向「冷却风扇与散热风道」，记录检测数据并拍照留档",
+        "result": "已闭环",
+        "hours": 4
+      }
+    ]
   },
   {
     "workOrderNo": "WO-20261129-009",
@@ -268,7 +428,27 @@ window.SERVICE_RECORDS_SEED = [
     "audit": {
       "recorded": true,
       "feedbackTag": "待回流案例库"
-    }
+    },
+    "serviceLogs": [
+      {
+        "logId": "L01",
+        "date": "2026-11-29",
+        "engineer": "陈工",
+        "stage": "首次到场排查",
+        "content": "现场受理「门机反复开关门」，上电/目检初判指向「门区磁开关与门机控制回路」，记录检测数据并拍照留档",
+        "result": "待复测",
+        "hours": 3
+      },
+      {
+        "logId": "L02",
+        "date": "2026-11-30",
+        "engineer": "陈工",
+        "stage": "关闭确认",
+        "content": "连续运行观察无复现，服务结果经客户确认，工单关闭",
+        "result": "已闭环",
+        "hours": 4.5
+      }
+    ]
   },
   {
     "workOrderNo": "WO-20261130-010",
@@ -298,7 +478,27 @@ window.SERVICE_RECORDS_SEED = [
     "audit": {
       "recorded": true,
       "feedbackTag": "待回流案例库"
-    }
+    },
+    "serviceLogs": [
+      {
+        "logId": "L01",
+        "date": "2026-11-30",
+        "engineer": "王工",
+        "stage": "首次到场排查",
+        "content": "现场受理「PLC 与上位机通讯间歇中断」，上电/目检初判指向「通讯链路与端口配置」，记录检测数据并拍照留档",
+        "result": "待复测",
+        "hours": 2
+      },
+      {
+        "logId": "L02",
+        "date": "2026-12-01",
+        "engineer": "王工",
+        "stage": "关闭确认",
+        "content": "连续运行观察无复现，服务结果经客户确认，工单关闭",
+        "result": "已闭环",
+        "hours": 3.5
+      }
+    ]
   },
   {
     "workOrderNo": "WO-20261202-011",
@@ -328,7 +528,27 @@ window.SERVICE_RECORDS_SEED = [
     "audit": {
       "recorded": true,
       "feedbackTag": "待回流案例库"
-    }
+    },
+    "serviceLogs": [
+      {
+        "logId": "L01",
+        "date": "2026-12-02",
+        "engineer": "李工",
+        "stage": "首次到场排查",
+        "content": "现场受理「上电报 Err23」，上电/目检初判指向「编码器反馈回路」，记录检测数据并拍照留档",
+        "result": "待复测",
+        "hours": 5.5
+      },
+      {
+        "logId": "L02",
+        "date": "2026-12-03",
+        "engineer": "李工",
+        "stage": "关闭确认",
+        "content": "连续运行观察无复现，服务结果经客户确认，工单关闭",
+        "result": "已闭环",
+        "hours": 2.5
+      }
+    ]
   },
   {
     "workOrderNo": "WO-20261203-012",
@@ -358,7 +578,27 @@ window.SERVICE_RECORDS_SEED = [
     "audit": {
       "recorded": true,
       "feedbackTag": "待回流案例库"
-    }
+    },
+    "serviceLogs": [
+      {
+        "logId": "L01",
+        "date": "2026-12-03",
+        "engineer": "王工",
+        "stage": "首次到场排查",
+        "content": "现场受理「雨天频发通讯中断重启」，上电/目检初判指向「控制柜供电与散热环境」，记录检测数据并拍照留档",
+        "result": "待复测",
+        "hours": 4.5
+      },
+      {
+        "logId": "L02",
+        "date": "2026-12-04",
+        "engineer": "王工",
+        "stage": "关闭确认",
+        "content": "连续运行观察无复现，服务结果经客户确认，工单关闭",
+        "result": "已闭环",
+        "hours": 6
+      }
+    ]
   },
   {
     "workOrderNo": "R-20261204-013",
@@ -388,7 +628,18 @@ window.SERVICE_RECORDS_SEED = [
     "audit": {
       "recorded": true,
       "feedbackTag": "待回流案例库"
-    }
+    },
+    "serviceLogs": [
+      {
+        "logId": "L01",
+        "date": "2026-12-04",
+        "engineer": "陈工",
+        "stage": "首次到场排查",
+        "content": "到件后开箱检测，复现「上电即报安全回路断开」，初判指向「安全回路与抱闸控制回路」，记录检测数据并拍照留档",
+        "result": "待评审",
+        "hours": 3.5
+      }
+    ]
   },
   {
     "workOrderNo": "WO-20261205-014",
@@ -418,7 +669,27 @@ window.SERVICE_RECORDS_SEED = [
     "audit": {
       "recorded": true,
       "feedbackTag": "待回流案例库"
-    }
+    },
+    "serviceLogs": [
+      {
+        "logId": "L01",
+        "date": "2026-12-05",
+        "engineer": "陈工",
+        "stage": "首次到场排查",
+        "content": "现场受理「抱闸反馈开关异常」，上电/目检初判指向「抱闸机械制动与反馈回路」，记录检测数据并拍照留档",
+        "result": "待复测",
+        "hours": 2.5
+      },
+      {
+        "logId": "L02",
+        "date": "2026-12-06",
+        "engineer": "陈工",
+        "stage": "关闭确认",
+        "content": "连续运行观察无复现，服务结果经客户确认，工单关闭",
+        "result": "已闭环",
+        "hours": 4
+      }
+    ]
   },
   {
     "workOrderNo": "WO-20261207-015",
@@ -448,7 +719,36 @@ window.SERVICE_RECORDS_SEED = [
     "audit": {
       "recorded": true,
       "feedbackTag": "待回流案例库"
-    }
+    },
+    "serviceLogs": [
+      {
+        "logId": "L01",
+        "date": "2026-12-07",
+        "engineer": "李工",
+        "stage": "首次到场排查",
+        "content": "现场受理「上电报 Err23」，上电/目检初判指向「编码器反馈回路」，记录检测数据并拍照留档",
+        "result": "待复测",
+        "hours": 6
+      },
+      {
+        "logId": "L02",
+        "date": "2026-12-07",
+        "engineer": "李工",
+        "stage": "复测与验证",
+        "content": "同日下午二次到场，按现场记录补充量测与处置",
+        "result": "待复测",
+        "hours": 2.5
+      },
+      {
+        "logId": "L03",
+        "date": "2026-12-08",
+        "engineer": "李工",
+        "stage": "复测与验证",
+        "content": "按验证方法复测：断电检查编码器插头端子轻微松动、屏蔽层双端接地，改为单端接地并紧固后…",
+        "result": "待评审",
+        "hours": 3
+      }
+    ]
   },
   {
     "workOrderNo": "WO-20261208-016",
@@ -478,7 +778,18 @@ window.SERVICE_RECORDS_SEED = [
     "audit": {
       "recorded": true,
       "feedbackTag": "待回流案例库"
-    }
+    },
+    "serviceLogs": [
+      {
+        "logId": "L01",
+        "date": "2026-12-08",
+        "engineer": "陈工",
+        "stage": "首次到场排查",
+        "content": "现场受理「门机反复开关门」，上电/目检初判指向「门区磁开关与门机控制回路」，记录检测数据并拍照留档",
+        "result": "待评审",
+        "hours": 5
+      }
+    ]
   },
   {
     "workOrderNo": "WO-20261209-017",
@@ -508,7 +819,27 @@ window.SERVICE_RECORDS_SEED = [
     "audit": {
       "recorded": true,
       "feedbackTag": "待回流案例库"
-    }
+    },
+    "serviceLogs": [
+      {
+        "logId": "L01",
+        "date": "2026-12-09",
+        "engineer": "王工",
+        "stage": "首次到场排查",
+        "content": "现场受理「客户自行改线后上电即跳闸」，上电/目检初判指向「输入侧接线与主回路」，记录检测数据并拍照留档",
+        "result": "待复测",
+        "hours": 4
+      },
+      {
+        "logId": "L02",
+        "date": "2026-12-10",
+        "engineer": "王工",
+        "stage": "关闭确认",
+        "content": "连续运行观察无复现，服务结果经客户确认，工单关闭",
+        "result": "已闭环",
+        "hours": 5.5
+      }
+    ]
   },
   {
     "workOrderNo": "R-20261210-018",
@@ -538,7 +869,27 @@ window.SERVICE_RECORDS_SEED = [
     "audit": {
       "recorded": true,
       "feedbackTag": "待回流案例库"
-    }
+    },
+    "serviceLogs": [
+      {
+        "logId": "L01",
+        "date": "2026-12-10",
+        "engineer": "李工",
+        "stage": "首次到场排查",
+        "content": "到件后开箱检测，复现「上电报 Err23」，初判指向「编码器反馈回路」，记录检测数据并拍照留档",
+        "result": "待复测",
+        "hours": 3
+      },
+      {
+        "logId": "L02",
+        "date": "2026-12-11",
+        "engineer": "李工",
+        "stage": "带件/备件更换",
+        "content": "携备件到场，更换 / 紧固「编码器反馈回路」相关部件并复核接线",
+        "result": "待评审",
+        "hours": 4.5
+      }
+    ]
   },
   {
     "workOrderNo": "WO-20261211-019",
@@ -568,7 +919,18 @@ window.SERVICE_RECORDS_SEED = [
     "audit": {
       "recorded": true,
       "feedbackTag": "待回流案例库"
-    }
+    },
+    "serviceLogs": [
+      {
+        "logId": "L01",
+        "date": "2026-12-11",
+        "engineer": "陈工",
+        "stage": "首次到场排查",
+        "content": "现场受理「上电即报安全回路断开」，上电/目检初判指向「安全回路与抱闸控制回路」，记录检测数据并拍照留档",
+        "result": "待评审",
+        "hours": 2
+      }
+    ]
   },
   {
     "workOrderNo": "R-20261212-020",
@@ -598,7 +960,18 @@ window.SERVICE_RECORDS_SEED = [
     "audit": {
       "recorded": true,
       "feedbackTag": "待回流案例库"
-    }
+    },
+    "serviceLogs": [
+      {
+        "logId": "L01",
+        "date": "2026-12-12",
+        "engineer": "李工",
+        "stage": "首次到场排查",
+        "content": "到件后开箱检测，复现「满载运行报过热」，初判指向「冷却风扇与散热风道」，记录检测数据并拍照留档",
+        "result": "已闭环",
+        "hours": 5.5
+      }
+    ]
   },
   {
     "workOrderNo": "WO-20261213-021",
@@ -628,7 +1001,27 @@ window.SERVICE_RECORDS_SEED = [
     "audit": {
       "recorded": true,
       "feedbackTag": "待回流案例库"
-    }
+    },
+    "serviceLogs": [
+      {
+        "logId": "L01",
+        "date": "2026-12-13",
+        "engineer": "王工",
+        "stage": "首次到场排查",
+        "content": "现场受理「PLC 输出点不带载」，上电/目检初判指向「输出模块与负载回路」，记录检测数据并拍照留档",
+        "result": "待复测",
+        "hours": 4.5
+      },
+      {
+        "logId": "L02",
+        "date": "2026-12-14",
+        "engineer": "王工",
+        "stage": "复测与验证",
+        "content": "按验证方法复测：上电目检输出端子松动，紧固后负载恢复；外部负载熔断器规格核对无误…",
+        "result": "待评审",
+        "hours": 6
+      }
+    ]
   },
   {
     "workOrderNo": "WO-20261214-022",
@@ -658,7 +1051,27 @@ window.SERVICE_RECORDS_SEED = [
     "audit": {
       "recorded": true,
       "feedbackTag": "待回流案例库"
-    }
+    },
+    "serviceLogs": [
+      {
+        "logId": "L01",
+        "date": "2026-12-14",
+        "engineer": "王工",
+        "stage": "首次到场排查",
+        "content": "现场受理「PLC 与上位机通讯间歇中断」，上电/目检初判指向「通讯链路与端口配置」，记录检测数据并拍照留档",
+        "result": "待复测",
+        "hours": 3.5
+      },
+      {
+        "logId": "L02",
+        "date": "2026-12-15",
+        "engineer": "王工",
+        "stage": "关闭确认",
+        "content": "连续运行观察无复现，服务结果经客户确认，工单关闭",
+        "result": "已闭环",
+        "hours": 5
+      }
+    ]
   },
   {
     "workOrderNo": "R-20261215-023",
@@ -688,7 +1101,27 @@ window.SERVICE_RECORDS_SEED = [
     "audit": {
       "recorded": true,
       "feedbackTag": "待回流案例库"
-    }
+    },
+    "serviceLogs": [
+      {
+        "logId": "L01",
+        "date": "2026-12-15",
+        "engineer": "王工",
+        "stage": "首次到场排查",
+        "content": "到件后开箱检测，复现「上电无显示」，初判指向「输入电源与开关电源回路」，记录检测数据并拍照留档",
+        "result": "待复测",
+        "hours": 2.5
+      },
+      {
+        "logId": "L02",
+        "date": "2026-12-16",
+        "engineer": "王工",
+        "stage": "带件/备件更换",
+        "content": "携备件到场，更换 / 紧固「输入电源与开关电源回路」相关部件并复核接线",
+        "result": "待评审",
+        "hours": 4
+      }
+    ]
   },
   {
     "workOrderNo": "WO-20261216-024",
@@ -718,7 +1151,27 @@ window.SERVICE_RECORDS_SEED = [
     "audit": {
       "recorded": true,
       "feedbackTag": "待回流案例库"
-    }
+    },
+    "serviceLogs": [
+      {
+        "logId": "L01",
+        "date": "2026-12-16",
+        "engineer": "陈工",
+        "stage": "首次到场排查",
+        "content": "现场受理「抱闸反馈开关异常」，上电/目检初判指向「抱闸机械制动与反馈回路」，记录检测数据并拍照留档",
+        "result": "待复测",
+        "hours": 6
+      },
+      {
+        "logId": "L02",
+        "date": "2026-12-17",
+        "engineer": "陈工",
+        "stage": "带件/备件更换",
+        "content": "携备件到场，更换 / 紧固「抱闸机械制动与反馈回路」相关部件并复核接线",
+        "result": "待评审",
+        "hours": 3
+      }
+    ]
   },
   {
     "workOrderNo": "WO-20261217-025",
@@ -748,7 +1201,36 @@ window.SERVICE_RECORDS_SEED = [
     "audit": {
       "recorded": true,
       "feedbackTag": "待回流案例库"
-    }
+    },
+    "serviceLogs": [
+      {
+        "logId": "L01",
+        "date": "2026-12-17",
+        "engineer": "陈工",
+        "stage": "首次到场排查",
+        "content": "现场受理「运行中报变频器过流跳停」，上电/目检初判指向「曳引变频器功率驱动回路」，记录检测数据并拍照留档",
+        "result": "待复测",
+        "hours": 5
+      },
+      {
+        "logId": "L02",
+        "date": "2026-12-18",
+        "engineer": "陈工",
+        "stage": "带件/备件更换",
+        "content": "携备件到场，更换 / 紧固「曳引变频器功率驱动回路」相关部件并复核接线",
+        "result": "待复测",
+        "hours": 2
+      },
+      {
+        "logId": "L03",
+        "date": "2026-12-19",
+        "engineer": "陈工",
+        "stage": "关闭确认",
+        "content": "连续运行观察无复现，服务结果经客户确认，工单关闭",
+        "result": "已闭环",
+        "hours": 3.5
+      }
+    ]
   },
   {
     "workOrderNo": "WO-20261219-026",
@@ -778,7 +1260,18 @@ window.SERVICE_RECORDS_SEED = [
     "audit": {
       "recorded": true,
       "feedbackTag": "待回流案例库"
-    }
+    },
+    "serviceLogs": [
+      {
+        "logId": "L01",
+        "date": "2026-12-19",
+        "engineer": "陈工",
+        "stage": "首次到场排查",
+        "content": "现场受理「关门受阻后反复重开」，上电/目检初判指向「门机机械传动与电流检测回路」，记录检测数据并拍照留档",
+        "result": "待评审",
+        "hours": 4
+      }
+    ]
   },
   {
     "workOrderNo": "WO-20261220-027",
@@ -808,7 +1301,18 @@ window.SERVICE_RECORDS_SEED = [
     "audit": {
       "recorded": true,
       "feedbackTag": "待回流案例库"
-    }
+    },
+    "serviceLogs": [
+      {
+        "logId": "L01",
+        "date": "2026-12-20",
+        "engineer": "陈工",
+        "stage": "首次到场排查",
+        "content": "现场受理「关门到位后回弹」，上电/目检初判指向「门机机械传动与门刀门球」，记录检测数据并拍照留档",
+        "result": "待评审",
+        "hours": 3
+      }
+    ]
   },
   {
     "workOrderNo": "R-20261222-028",
@@ -838,7 +1342,36 @@ window.SERVICE_RECORDS_SEED = [
     "audit": {
       "recorded": true,
       "feedbackTag": "待回流案例库"
-    }
+    },
+    "serviceLogs": [
+      {
+        "logId": "L01",
+        "date": "2026-12-22",
+        "engineer": "王工",
+        "stage": "首次到场排查",
+        "content": "到件后开箱检测，复现「输出点一动作即烧保险」，初判指向「输出模块与负载回路」，记录检测数据并拍照留档",
+        "result": "待复测",
+        "hours": 2
+      },
+      {
+        "logId": "L02",
+        "date": "2026-12-23",
+        "engineer": "王工",
+        "stage": "带件/备件更换",
+        "content": "携备件到场，更换 / 紧固「输出模块与负载回路」相关部件并复核接线",
+        "result": "待复测",
+        "hours": 3.5
+      },
+      {
+        "logId": "L03",
+        "date": "2026-12-24",
+        "engineer": "王工",
+        "stage": "关闭确认",
+        "content": "连续运行观察无复现，服务结果经客户确认，工单关闭",
+        "result": "已闭环",
+        "hours": 5
+      }
+    ]
   },
   {
     "workOrderNo": "R-20261222-029",
@@ -868,7 +1401,27 @@ window.SERVICE_RECORDS_SEED = [
     "audit": {
       "recorded": true,
       "feedbackTag": "待回流案例库"
-    }
+    },
+    "serviceLogs": [
+      {
+        "logId": "L01",
+        "date": "2026-12-22",
+        "engineer": "李工",
+        "stage": "首次到场排查",
+        "content": "到件后开箱检测，复现「上电报 Err23」，初判指向「编码器反馈回路」，记录检测数据并拍照留档",
+        "result": "待复测",
+        "hours": 5.5
+      },
+      {
+        "logId": "L02",
+        "date": "2026-12-23",
+        "engineer": "李工",
+        "stage": "客户沟通培训",
+        "content": "向客户说明正确操作与参数设置，完成现场培训并签字",
+        "result": "待评审",
+        "hours": 2.5
+      }
+    ]
   },
   {
     "workOrderNo": "WO-20261223-030",
@@ -898,7 +1451,27 @@ window.SERVICE_RECORDS_SEED = [
     "audit": {
       "recorded": true,
       "feedbackTag": "待回流案例库"
-    }
+    },
+    "serviceLogs": [
+      {
+        "logId": "L01",
+        "date": "2026-12-23",
+        "engineer": "李工",
+        "stage": "首次到场排查",
+        "content": "现场受理「低速运行电机发热」，上电/目检初判指向「输出驱动与功率模块」，记录检测数据并拍照留档",
+        "result": "待复测",
+        "hours": 4.5
+      },
+      {
+        "logId": "L02",
+        "date": "2026-12-24",
+        "engineer": "李工",
+        "stage": "带件/备件更换",
+        "content": "携备件到场，更换 / 紧固「输出驱动与功率模块」相关部件并复核接线",
+        "result": "待评审",
+        "hours": 6
+      }
+    ]
   },
   {
     "workOrderNo": "WO-20261224-031",
@@ -928,7 +1501,27 @@ window.SERVICE_RECORDS_SEED = [
     "audit": {
       "recorded": true,
       "feedbackTag": "待回流案例库"
-    }
+    },
+    "serviceLogs": [
+      {
+        "logId": "L01",
+        "date": "2026-12-24",
+        "engineer": "陈工",
+        "stage": "首次到场排查",
+        "content": "现场受理「关门受阻后反复重开」，上电/目检初判指向「门机机械传动与电流检测回路」，记录检测数据并拍照留档",
+        "result": "待复测",
+        "hours": 3.5
+      },
+      {
+        "logId": "L02",
+        "date": "2026-12-25",
+        "engineer": "陈工",
+        "stage": "客户沟通培训",
+        "content": "向客户说明正确操作与参数设置，完成现场培训并签字",
+        "result": "待评审",
+        "hours": 5
+      }
+    ]
   },
   {
     "workOrderNo": "WO-20261226-032",
@@ -958,7 +1551,27 @@ window.SERVICE_RECORDS_SEED = [
     "audit": {
       "recorded": true,
       "feedbackTag": "待回流案例库"
-    }
+    },
+    "serviceLogs": [
+      {
+        "logId": "L01",
+        "date": "2026-12-26",
+        "engineer": "李工",
+        "stage": "首次到场排查",
+        "content": "现场受理「客户侧电网波动时报欠压」，上电/目检初判指向「输入电源与母线电压」，记录检测数据并拍照留档",
+        "result": "待复测",
+        "hours": 2.5
+      },
+      {
+        "logId": "L02",
+        "date": "2026-12-27",
+        "engineer": "李工",
+        "stage": "现场整改",
+        "content": "协同客户完成供电 / 环境整改，复测现场条件",
+        "result": "待评审",
+        "hours": 4
+      }
+    ]
   }
 ];
-window.SERVICE_RECORDS_SEED_VER = '4fc7e6b88f';
+window.SERVICE_RECORDS_SEED_VER = '35c9a91f77';

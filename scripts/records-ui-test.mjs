@@ -92,11 +92,19 @@ await vm.runInContext('loadRecords()', ctx);
 expect((el('recRows').innerHTML.match(/<tr/g) || []).length === 8, '按待填写筛选应显示 8 条未填动作类型记录');
 el('fAction').value = '';
 await vm.runInContext('loadRecords()', ctx);
+expect((el('recRows').innerHTML.match(/rec-view-btn/g) || []).length === 32, '32 条记录每行都应有「查看」按钮');
+expect(el('recRows').innerHTML.includes('查看</button>'), '列表行应展示查看入口');
 await vm.runInContext("selectRow('WO-20261118-001')", ctx);
+expect(el('recModal').style.display === 'flex', '点击查看后应打开详情弹窗');
+expect(el('recModalTitle').textContent.includes('WO-20261118-001'), '弹窗标题应展示工单号');
 expect(el('recDetail').innerHTML.includes('编码器线缆端子松脱或屏蔽接地不良'), '详情应展示已确认根因');
 expect(el('recDetail').innerHTML.includes('断电紧固编码器插头端子并复核屏蔽单端接地'), '详情应展示现场验证依据');
 expect(el('recDetail').innerHTML.includes('反哺流转'), '详情应展示反哺流转信息');
 expect(el('recDetail').innerHTML.includes('归因分类') && el('recDetail').innerHTML.includes('研发反哺'), '详情应展示归因分类与流向');
+expect(el('recDetail').innerHTML.includes('服务日志'), '详情应展示服务日志时间线');
+await vm.runInContext('closeDetail()', ctx);
+expect(el('recModal').style.display === 'none', '关闭详情后弹窗应隐藏');
+expect(vm.runInContext('REC.selected', ctx) === null, '关闭详情后应清空选中态');
 
 await vm.runInContext('resetDemoRecords()', ctx);
 expect((el('recRows').innerHTML.match(/<tr/g) || []).length === 32, '重置演示数据后应恢复 32 条种子记录');
@@ -120,5 +128,5 @@ if (errs.length) {
   errs.forEach((e) => console.log('   - ' + e));
   process.exitCode = 1;
 } else {
-  console.log('✓ KPI 口径 / 筛选 / 详情 / 重置 — ALL GREEN');
+  console.log('✓ KPI 口径 / 筛选 / 查看弹窗 / 重置 — ALL GREEN');
 }

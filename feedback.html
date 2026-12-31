@@ -175,7 +175,12 @@ function renderView() {
       '<div class="bar-row"><div class="bar-name">寄回维修 R-</div><div class="bar-track"><div class="bar-fill" style="width:' +
       ((s.total ? s.rCount / s.total : 0) * 100).toFixed(0) + '%"></div></div><div class="bar-val">' + (s.rCount || 0) + ' 单 · ' + pct(s.total ? s.rCount / s.total : 0) + '</div></div>' +
       '<div class="fb-guard" style="margin:10px 0 0">拆机量测占比 ' + pct(s.disassembleRate) + '，上电/目检可确认占比 ' + pct(1 - (s.disassembleRate || 0)) +
-      '；占比越高说明现场诊断成本越高，可优先补强上电自检步骤与手册。研发闭环率 ' + pct(s.qualityClosureRate) + '（验证关闭 / 质量类），非质量分流闭环率 ' + pct(s.nonQualityCloseRate) + '。</div>', '服务模式分析');
+      '；占比越高说明现场诊断成本越高，可优先补强上电自检步骤与手册。研发闭环率 ' + pct(s.qualityClosureRate) + '（验证关闭 / 质量类），非质量分流闭环率 ' + pct(s.nonQualityCloseRate) + '。</div>' +
+      '<div class="fb-row-title" style="margin-top:14px">服务日志阶段分布（分母 ' + (s.serviceLogCount || 0) + ' 条日志，仅反映服务成本）</div>' +
+      barList((s.serviceLogStageDist || []).map(function (x) { return { name: x.stage, count: x.count, ratio: x.ratio }; })) +
+      '<div class="fb-guard" style="margin:10px 0 0">同一工单可有多天服务日志：多天工单 ' + (s.multiVisitCount || 0) + ' 单（' + pct(s.multiVisitRate) +
+      '）· 共 ' + (s.serviceLogCount || 0) + ' 条日志 / ' + (s.serviceDaysTotal || 0) + ' 个服务日（同日多条只算 1 天）· 平均 ' +
+      (s.avgServiceDays || 0) + ' 天/单 · 累计 ' + (s.serviceHoursTotal || 0) + ' h。<strong>服务日志只作过程证据，不进根因排行、重复告警与闭环率；统计分母仍按工单数。</strong></div>', '服务模式分析');
   } else {
     html += '<div class="fb-grid">' +
       card('高频报修现象 Top N（仅产品质量类）→ 设计/工艺改进候选', barList(s.qualityPhenomenaTop), '产品改进输入') +

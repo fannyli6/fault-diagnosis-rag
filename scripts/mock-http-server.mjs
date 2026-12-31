@@ -38,6 +38,7 @@ const pure = {
   normalize: vm.runInContext('normalizeServiceRecord', ctx),
   stats: vm.runInContext('aggregateFeedbackStats', ctx),
   action: vm.runInContext('applyFeedbackAction', ctx),
+  appendLog: vm.runInContext('appendServiceLogToList', ctx),
   now: vm.runInContext('recordNow', ctx),
 };
 let records = JSON.parse(JSON.stringify(vm.runInContext('recordSeed()', ctx)));
@@ -65,6 +66,12 @@ const routes = {
     if (!res.ok) return { code: res.code, data: null, error: res.error };
     if (idx >= 0) records[idx] = res.record; else records.push(res.record);
     return { code: 0, data: { record: res.record, deduped: res.deduped } };
+  },
+  'POST /api/service-logs': (body) => {
+    const res = pure.appendLog(records, body, body._now || pure.now());
+    if (!res.ok) return { code: res.code, data: null, error: res.error };
+    records = res.list;
+    return { code: 0, data: { log: res.log, record: res.record } };
   },
   'GET /api/feedback/stats': () => ({ code: 0, data: pure.stats(records) }),
   'POST /api/feedback/actions': (body) => {
