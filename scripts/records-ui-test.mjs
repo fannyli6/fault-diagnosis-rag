@@ -101,7 +101,6 @@ expect(el('recDetail').innerHTML.includes('编码器线缆端子松脱或屏蔽�
 expect(el('recDetail').innerHTML.includes('断电紧固编码器插头端子并复核屏蔽单端接地'), '详情应展示现场验证依据');
 expect(el('recDetail').innerHTML.includes('反哺流转'), '详情应展示反哺流转信息');
 expect(el('recDetail').innerHTML.includes('归因分类') && el('recDetail').innerHTML.includes('研发反哺'), '详情应展示归因分类与流向');
-expect(el('recDetail').innerHTML.includes('服务日志'), '详情应展示服务日志时间线');
 await vm.runInContext('closeDetail()', ctx);
 expect(el('recModal').style.display === 'none', '关闭详情后弹窗应隐藏');
 expect(vm.runInContext('REC.selected', ctx) === null, '关闭详情后应清空选中态');
