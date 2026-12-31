@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>智诊 RAG — 售后工单四步诊断</title>
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=20261231">
 <style>
 .as-layout{display:grid;grid-template-columns:340px 1fr;gap:20px;align-items:start}
 @media(max-width:1100px){.as-layout{grid-template-columns:1fr}}
@@ -168,10 +168,10 @@
   </div>
 </div>
 
-<script src="mock.js"></script>
-<script src="config.js"></script>
-<script src="aftersales-data.js"></script>
-<script src="api.js"></script>
+<script src="mock.js?v=20261231"></script>
+<script src="config.js?v=20261231"></script>
+<script src="aftersales-data.js?v=20261231"></script>
+<script src="api.js?v=20261231"></script>
 <script>
 var AS = { step: 0, wo: 'WO', category: '', result: null, confirmedRank: null, catalog: null, custom: null, customOpen: false, archive: null, woAuto: true, faultClass: '', fcError: false };
 
@@ -307,7 +307,6 @@ function renderResult() {
     if (AS.archive) {
       html += '<div class="archive-receipt">已归档 · <strong>' + esc(AS.archive.workOrderNo) + '</strong>' +
         (AS.archive.deduped ? '（同号已更新）' : '') + ' · 待分流 · 流向 ' + esc((FAULT_CLASS_META[AS.archive.faultClass] || {}).route || '—') +
-        ' · 已生成当日服务日志（同一工单可续记多天）' +
         '<a href="records.html?wo=' + encodeURIComponent(AS.archive.workOrderNo) + '">查看记录详情</a><a href="feedback.html">' + (AS.archive.faultClass === 'quality' ? '质量反哺' : '分流看板') + '</a></div>';
     }
     if (AS.confirmedRank == null) {
