@@ -80,10 +80,17 @@ expect((el('fbBoard').innerHTML.match(/m-item"/g) || []).length === 18, '默认�
 expect((el('fbBoard').innerHTML.match(/m-col"/g) || []).length === 4, '看板应有 4 个状态列');
 await vm.runInContext("setTab('diag')", ctx);
 
-// 2. 四步诊断：快捷样例 → 归因分类前置阻断 → 确认归档
+// 2. 四步诊断：快捷样例仅填入 → 点「开始诊断」才执行 → 归因分类前置阻断 → 确认归档
 await vm.runInContext("runShortcut('AS-VFD-01')", ctx);
+expect(el('phenomenaInput').value.includes('Err23'), '快捷样例应填入故障现象输入框');
+expect(el('diagHint').style.display === 'block', '填入样例后应提示点击「开始诊断」');
+expect(vm.runInContext('M.step', ctx) === 0 && vm.runInContext('M.result', ctx) === null, '点「开始诊断」前不得自动发起诊断');
+expect(!el('mDiagBody').innerHTML.includes('部件定位'), '未点「开始诊断」前不应渲染诊断结果');
+await vm.runInContext('runDiagnose()', ctx);
+expect(el('diagHint').style.display === 'none', '开始诊断后应隐藏填入提示');
 expect(vm.runInContext('M.step', ctx) === 3, '诊断成功应到第 3 步（根因分析）');
 expect(el('diagResult').innerHTML.includes('部件定位'), '步骤条应含部件定位');
+expect(el('diagResult').innerHTML.includes('m-step active"><span class="n">3'), '根因分析阶段应高亮第 3 步而非第 4 步');
 expect(el('mDiagBody').innerHTML.includes('编码器反馈回路'), '应展示部件定位');
 expect(el('mDiagBody').innerHTML.includes('验证方法'), '每条根因候选必须带现场验证方法');
 expect(el('mDiagBody').innerHTML.includes('验证并确认'), '应展示「验证并确认」按钮');
@@ -97,6 +104,7 @@ await vm.runInContext("pickFaultClass('quality')", ctx);
 await vm.runInContext('confirmRank(1)', ctx);
 expect(vm.runInContext('M.confirmedRank', ctx) === 1, '选定归因分类后应确认候选 #1');
 expect(vm.runInContext('M.step', ctx) === 4, '确认后应跳第 4 步处置建议');
+expect(el('diagResult').innerHTML.includes('m-step active"><span class="n">4'), '确认后步骤条应高亮第 4 步');
 expect(el('mDiagBody').innerHTML.includes('处置步骤') && el('mDiagBody').innerHTML.includes('已归档'), '应解锁处置建议并生成归档回执');
 expect(vm.runInContext('M.records.length', ctx) === 33, '归档后记录应变为 33 条');
 expect(el('recList').innerHTML.includes(vm.runInContext('M.archive.workOrderNo', ctx)), '归档记录应即时出现在记录页');
@@ -145,6 +153,8 @@ await vm.runInContext('onBoardFilter()', ctx);
 // 5. 边界样例：未命中不得生成伪结论
 await vm.runInContext("resetDiag()", ctx);
 await vm.runInContext("runShortcut('AS-EDGE-01')", ctx);
+expect(vm.runInContext('M.result', ctx) === null, '边界样例同样只填入、不自动诊断');
+await vm.runInContext('runDiagnose()', ctx);
 expect(vm.runInContext('M.step', ctx) === 1, '通用边界样例应只到第 1 步');
 expect(el('mDiagBody').innerHTML.includes('不生成伪部件定位'), '未命中不得生成伪部件定位与伪根因');
 
@@ -154,5 +164,5 @@ if (errs.length) {
   errs.forEach((e) => console.log('   - ' + e));
   process.exitCode = 1;
 } else {
-  console.log('✓ 三 Tab / 四步诊断 / 归因前置分流 / 归档 / 记录查看 / 反哺看板 — ALL GREEN');
+  console.log('✓ 三 Tab / 显式开始诊断 / 四步诊断 / 归因前置分流 / 归档 / 记录查看 / 反哺看板 — ALL GREEN');
 }
