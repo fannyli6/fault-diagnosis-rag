@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#2563eb">
 <title>智诊 RAG — 移动端演示版</title>
-<link rel="stylesheet" href="styles.css?v=20261231">
+<link rel="stylesheet" href="styles.css?v=20261231b">
 <style>
 /* ===== 桌面预览舞台（手机真机自动全屏） ===== */
 .m-stage{min-height:100vh;display:flex;align-items:center;justify-content:center;gap:44px;background:var(--surface2);padding:24px;box-sizing:border-box}
@@ -113,6 +113,8 @@
 .m-meta2 .k{font-size:10px;color:var(--text-sub);margin-bottom:3px}
 .m-meta2 .v{font-size:12px;font-weight:600;color:var(--text)}
 .m-risk{border-left:3px solid var(--danger);background:rgba(239,68,68,.06);padding:8px 10px;font-size:11px;color:#b91c1c;border-radius:0 var(--radius-sm) var(--radius-sm) 0;line-height:1.55}
+.m-fill-hint{margin-top:8px;padding:7px 10px;border-radius:8px;background:rgba(37,99,235,.08);border:1px solid rgba(37,99,235,.25);color:var(--primary);font-size:11px;line-height:1.45}
+.m-btn.primary.attention{box-shadow:0 0 0 3px rgba(37,99,235,.18)}
 .m-empty{text-align:center;padding:28px 16px;font-size:12px;color:var(--text-sub);line-height:1.7}
 .m-guard{font-size:10px;color:var(--text-sub);background:var(--surface2);border:1px dashed var(--border);border-radius:var(--radius-sm);padding:8px 10px;line-height:1.55;margin-bottom:10px}
 
@@ -215,7 +217,8 @@
           <label class="m-label">故障现象</label>
           <textarea class="m-area" id="phenomenaInput" placeholder="如：上电报 Err23，电机抖动"></textarea>
           <div style="margin-top:9px"><button class="m-btn primary" type="button" id="runBtn">开始诊断</button></div>
-          <div style="margin-top:12px"><span class="m-label">快捷演示样例（横向滑动）</span><div class="m-scrollx" id="shortcuts"></div></div>
+          <div class="m-fill-hint" id="diagHint" style="display:none">已填入样例，请点击上方「开始诊断」执行</div>
+          <div style="margin-top:12px"><span class="m-label">快捷演示样例（点击填入，再点开始诊断 · 横向滑动）</span><div class="m-scrollx" id="shortcuts"></div></div>
         </div>
         <div id="diagResult"></div>
       </section>
@@ -284,10 +287,10 @@
   </div>
 </div>
 
-<script src="config.js?v=20261231"></script>
-<script src="aftersales-data.js?v=20261231"></script>
-<script src="service-records-data.js?v=20261231"></script>
-<script src="api.js?v=20261231"></script>
+<script src="config.js?v=20261231b"></script>
+<script src="aftersales-data.js?v=20261231b"></script>
+<script src="service-records-data.js?v=20261231b"></script>
+<script src="api.js?v=20261231b"></script>
 <script>
 var M = {
   tab: 'diag', step: 0,
@@ -343,10 +346,12 @@ function setTab(name) {
 /* ===== 诊断 ===== */
 function renderSteps() {
   var names = ['现象', '部件定位', '根因分析', '处置建议'];
+  var cur = M.step === 0 ? 1 : M.step; // 与桌面版一致：M.step 为 1~4，高亮当前步骤
   document.getElementById('diagResult').innerHTML =
     '<div id="mSteps" class="m-steps">' + names.map(function (n, i) {
-      var cls = i === M.step ? ' active' : (i < M.step ? ' done' : '');
-      return '<div class="m-step' + cls + '"><span class="n">' + (i + 1) + '</span>' + n + '</div>';
+      var num = i + 1;
+      var cls = num === cur ? ' active' : (num < cur ? ' done' : '');
+      return '<div class="m-step' + cls + '"><span class="n">' + num + '</span>' + n + '</div>';
     }).join('') + '</div><div id="mDiagBody"></div>';
   renderDiagBody();
 }
@@ -539,6 +544,7 @@ function resetDiag() {
   M.result = null; M.confirmedRank = null; M.custom = null; M.customOpen = false;
   M.faultClass = ''; M.fcError = false; M.archive = null;
   document.getElementById('phenomenaInput').value = '';
+  hideFillHint();
   renderSteps();
 }
 
@@ -548,17 +554,36 @@ function renderShortcuts() {
     return '<button type="button" class="m-chip' + (s.general ? ' edge' : '') + '" onclick="runShortcut(\'' + esc(s.id) + '\')">' + esc(s.phenomena) + '</button>';
   }).join('');
 }
+function clearDiagResult() {
+  M.result = null; M.confirmedRank = null; M.custom = null; M.customOpen = false;
+  M.faultClass = ''; M.fcError = false; M.archive = null; M.step = 0;
+  renderSteps();
+}
+function showFillHint() {
+  var h = document.getElementById('diagHint'), b = document.getElementById('runBtn');
+  if (h) h.style.display = 'block';
+  if (b && b.classList) b.classList.add('attention');
+}
+function hideFillHint() {
+  var h = document.getElementById('diagHint'), b = document.getElementById('runBtn');
+  if (h) h.style.display = 'none';
+  if (b && b.classList) b.classList.remove('attention');
+}
+// 快捷样例仅填入表单，不自动发起诊断；必须由「开始诊断」按钮显式触发
 async function runShortcut(id) {
   var s = M.shortcuts.filter(function (x) { return x.id === id; })[0];
   if (!s) return;
-  if (s.category && document.getElementById('catSelect')) document.getElementById('catSelect').value = s.category;
+  if (s.workOrderType && s.workOrderType !== M.wo) switchWo(s.workOrderType);
   M.category = s.category || '';
+  if (document.getElementById('catSelect')) document.getElementById('catSelect').value = M.category;
   document.getElementById('phenomenaInput').value = s.phenomena;
-  await runDiagnose();
+  clearDiagResult();
+  showFillHint();
 }
 async function runDiagnose() {
   var q = document.getElementById('phenomenaInput').value.trim();
   if (!q) return;
+  hideFillHint();
   var resp = await window.aftersalesDiagnose(q, { category: M.category, workOrderType: M.wo });
   if (resp.code !== 0) {
     document.getElementById('diagResult').innerHTML = '<div class="m-card"><div class="m-lead">服务不可用：' + esc(resp.error || '请稍后重试') + '</div></div>';
@@ -810,7 +835,10 @@ async function initMobile() {
   var t = params.get('tab');
   if (t === 'records' || t === 'feedback' || t === 'diag') setTab(t);
   var demo = params.get('demo');
-  if (demo) await runShortcut(demo);
+  if (demo) {
+    await runShortcut(demo);
+    if (params.get('autorun') === '1') await runDiagnose();
+  }
 }
 initMobile();
 </script>

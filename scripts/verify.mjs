@@ -166,7 +166,7 @@ gate('spec-diff', (errs) => {
     ['records.html', ['fetchServiceRecords', '导出 CSV', '已归档工单', "id=\"fAction\"", "id=\"fFaultClass\"", 'faultClassBadge', 'FEEDBACK_ACTION_TYPES', 'id="recModal"', 'closeDetail', '查看']],
     ['feedback.html', ['fetchFeedbackStats', 'updateFeedbackAction', '统计口径护栏', '质量工程师视角', '产品经理视角', 'fbActionFilter', 'fbClassFilter', 'BOARD_ROWS', '非研发分流', "id=\"afType\"", 'FEEDBACK_DEFAULT_ACTION', 'fbTabQuality', 'fbTabNonQuality', 'setBoardTab', 'fb-board-tabs']],
     ['aftersales.html', ['createServiceRecord', 'woNoInput', 'archiveCurrentRecord', 'faultClassPickerHtml', 'pickFaultClass', 'cfFaultClass', '归因分类（确认前必选']],
-    ['mobile.html', ['mPhone', 'pageDiag', 'pageRecords', 'pageFeedback', 'setTab', 'runDiagnose', 'confirmRank', 'pickFaultClass', 'archiveCurrentRecord', 'openRecDetail', 'setBoardTab', 'openAction', 'submitAction', '统计口径护栏', 'viewport-fit=cover']],
+    ['mobile.html', ['mPhone', 'pageDiag', 'pageRecords', 'pageFeedback', 'setTab', 'runDiagnose', 'confirmRank', 'pickFaultClass', 'archiveCurrentRecord', 'openRecDetail', 'setBoardTab', 'openAction', 'submitAction', '统计口径护栏', 'viewport-fit=cover', 'diagHint', '点击填入，再点开始诊断']],
   ]) {
     const c = read(f);
     for (const s of syms) if (!c.includes(s)) errs.push(`${f}: 缺少 SPEC-13/14 要素 ${s}`);
