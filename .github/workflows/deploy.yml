@@ -53,3 +53,5 @@ jobs:
             "https://fannyli6.github.io/fault-diagnosis-rag/records.html" | grep -q "诊断记录"
           curl --retry 5 --retry-delay 10 --retry-all-errors -fsS \
             "https://fannyli6.github.io/fault-diagnosis-rag/feedback.html" | grep -q "质量与产品反哺"
+          curl --retry 5 --retry-delay 10 --retry-all-errors -fsS \
+            "https://fannyli6.github.io/fault-diagnosis-rag/mobile.html" | grep -q "移动端演示版"
