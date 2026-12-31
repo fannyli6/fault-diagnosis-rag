@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#2563eb">
+<title>智诊 RAG — 移动端演示版</title>
+<link rel="stylesheet" href="styles.css?v=20261231">
+<style>
+/* ===== 桌面预览舞台（手机真机自动全屏） ===== */
+.m-stage{min-height:100vh;display:flex;align-items:center;justify-content:center;gap:44px;background:var(--surface2);padding:24px;box-sizing:border-box}
+.m-aside{width:320px;color:var(--text)}
+.m-aside .brand{display:inline-flex;align-items:center;gap:8px;padding:5px 10px;border-radius:99px;background:rgba(59,130,246,.1);color:var(--primary);font-size:11px;font-weight:700;margin-bottom:14px}
+.m-aside h1{font-size:24px;margin:0 0 10px;line-height:1.3}
+.m-aside p{font-size:13px;color:var(--text-sub);line-height:1.7;margin:0 0 18px}
+.m-guide{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:16px 18px;margin-bottom:16px}
+.m-guide h3{font-size:13px;margin:0 0 12px}
+.m-guide ol{margin:0;padding-left:18px;font-size:12px;color:var(--text-sub);line-height:1.9}
+.m-guide ol strong{color:var(--text)}
+.m-links{display:flex;flex-wrap:wrap;gap:8px}
+.m-links a{font-size:12px;text-decoration:none;color:var(--primary);border:1px solid rgba(59,130,246,.28);background:var(--surface);padding:8px 12px;border-radius:var(--radius-sm);font-weight:600}
+.m-links a:hover{background:rgba(59,130,246,.06)}
+.m-phone{width:390px;height:844px;max-height:calc(100vh - 48px);flex-shrink:0;background:var(--bg);border:9px solid #0f172a;border-radius:40px;box-shadow:0 28px 70px rgba(15,23,42,.22);overflow:hidden;display:flex;flex-direction:column;position:relative}
+.m-statusbar{height:28px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;padding:0 22px;font-size:11px;font-weight:700;color:var(--text);background:var(--surface)}
+.m-statusbar .sb-icons{display:flex;gap:5px;align-items:center;font-size:10px;letter-spacing:1px}
+
+/* ===== 手机内部 ===== */
+.m-head{flex-shrink:0;background:var(--surface);border-bottom:1px solid var(--border);padding:12px 14px 10px}
+.m-head-top{display:flex;align-items:center;gap:8px}
+.m-logo{width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,var(--primary),#7c3aed);color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;flex-shrink:0}
+.m-head-title{font-size:15px;font-weight:700;color:var(--text);line-height:1.2}
+.m-head-sub{font-size:10px;color:var(--text-sub);margin-top:2px}
+.m-mode{margin-left:auto;font-size:10px;color:var(--primary);background:rgba(59,130,246,.1);padding:4px 8px;border-radius:99px;font-weight:600;white-space:nowrap}
+.m-scroll{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px 12px 18px}
+.m-tabs{flex-shrink:0;display:grid;grid-template-columns:repeat(3,1fr);background:var(--surface);border-top:1px solid var(--border);padding:6px 4px calc(6px + env(safe-area-inset-bottom,0px))}
+.m-tab{border:none;background:transparent;display:flex;flex-direction:column;align-items:center;gap:3px;padding:5px 0;color:var(--text-sub);font-size:11px;font-family:inherit;cursor:pointer;border-radius:var(--radius-sm)}
+.m-tab svg{width:20px;height:20px;stroke-width:1.8}
+.m-tab.active{color:var(--primary);font-weight:700}
+.m-page{display:none}
+.m-page.active{display:block}
+
+/* ===== 通用移动组件 ===== */
+.m-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:13px;margin-bottom:10px}
+.m-card h2{font-size:14px;margin:0 0 5px;color:var(--text)}
+.m-card .m-lead{font-size:11px;color:var(--text-sub);line-height:1.6;margin:0}
+.m-label{display:block;font-size:11px;font-weight:600;color:var(--text-sub);margin:0 0 6px}
+.m-input,.m-select,.m-area{width:100%;box-sizing:border-box;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);color:var(--text);padding:9px 10px;font-size:13px;font-family:inherit;outline:none}
+.m-input:focus,.m-select:focus,.m-area:focus{border-color:var(--primary)}
+.m-area{min-height:62px;resize:none;line-height:1.5}
+.m-btn{border:none;border-radius:var(--radius-sm);padding:10px 14px;font-size:13px;font-family:inherit;font-weight:600;cursor:pointer}
+.m-btn.primary{background:var(--primary);color:#fff;width:100%}
+.m-btn.ghost{background:var(--surface2);color:var(--text);border:1px solid var(--border)}
+.m-btn.sm{padding:6px 10px;font-size:11px}
+.m-seg{display:flex;gap:5px;margin-bottom:10px}
+.m-seg button{flex:1;border:1px solid var(--border);background:var(--surface);border-radius:var(--radius-sm);padding:8px;font-size:12px;color:var(--text-sub);font-family:inherit;cursor:pointer}
+.m-seg button.active{border-color:var(--primary);background:rgba(59,130,246,.09);color:var(--primary);font-weight:700}
+.m-row{display:flex;gap:8px;align-items:center}
+.m-scrollx{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch}
+.m-scrollx::-webkit-scrollbar{height:0}
+.m-chip{flex-shrink:0;border:1px solid var(--border);background:var(--surface);border-radius:99px;padding:7px 11px;font-size:11px;color:var(--text);font-family:inherit;cursor:pointer;max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.m-chip.active{border-color:var(--primary);background:rgba(59,130,246,.08);color:var(--primary);font-weight:600}
+.m-chip.edge{border-style:dashed;color:var(--text-sub)}
+.m-kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:10px}
+.m-kpi{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px 11px}
+.m-kpi .k{font-size:10px;color:var(--text-sub);margin-bottom:4px}
+.m-kpi .v{font-size:19px;font-weight:800;color:var(--text);font-variant-numeric:tabular-nums;line-height:1.2}
+.m-kpi .s{font-size:10px;color:var(--text-sub);margin-top:3px}
+.m-badge{display:inline-block;padding:2px 7px;border-radius:99px;font-size:10px;font-weight:600;line-height:1.5;white-space:nowrap}
+.m-badge.blue{background:rgba(59,130,246,.12);color:#2563eb}
+.m-badge.green{background:rgba(16,185,129,.12);color:#059669}
+.m-badge.orange{background:rgba(245,158,11,.13);color:#b45309}
+.m-badge.red{background:rgba(239,68,68,.12);color:#dc2626}
+.m-badge.gray{background:var(--surface2);color:var(--text-sub)}
+.m-steps{display:flex;gap:4px;margin-bottom:10px}
+.m-step{flex:1;text-align:center;font-size:10px;padding:6px 2px;border-radius:var(--radius-sm);background:var(--surface2);color:var(--text-sub)}
+.m-step .n{display:inline-block;width:15px;height:15px;line-height:15px;border-radius:50%;background:var(--surface);font-size:9px;font-weight:700;margin-right:3px}
+.m-step.active{background:var(--primary);color:#fff;font-weight:700}
+.m-step.active .n{background:rgba(255,255,255,.25)}
+.m-step.done{background:rgba(16,185,129,.12);color:#059669}
+.m-sec-title{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:var(--text);margin:12px 0 8px}
+.m-sec-title .idx{width:18px;height:18px;border-radius:5px;background:var(--primary);color:#fff;font-size:10px;display:flex;align-items:center;justify-content:center}
+.m-part{border:1px solid rgba(59,130,246,.25);background:rgba(59,130,246,.04);border-radius:var(--radius-sm);padding:11px 12px}
+.m-part .pn{font-size:15px;font-weight:700;color:var(--text);margin-bottom:4px}
+.m-part .pe{font-size:11px;color:var(--text-sub);line-height:1.6}
+.m-src{display:inline-block;border:1px solid rgba(59,130,246,.25);background:var(--surface);color:var(--primary);border-radius:4px;padding:2px 6px;font-size:10px;font-weight:600;margin:6px 4px 0 0}
+.m-fc-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-bottom:8px}
+.m-fc{border:1px solid var(--border);background:var(--surface);border-radius:var(--radius-sm);padding:8px 9px;text-align:left;font-family:inherit;cursor:pointer}
+.m-fc.active{border-color:var(--primary);background:rgba(59,130,246,.08);box-shadow:0 0 0 1px var(--primary) inset}
+.m-fc .t{font-size:11px;font-weight:700;color:var(--text);display:block}
+.m-fc .r{font-size:10px;color:var(--text-sub);display:block;margin-top:2px;line-height:1.35}
+.m-fc-error{font-size:11px;color:#b91c1c;margin:0 0 8px}
+.m-cand{border:1px solid var(--border);border-radius:var(--radius-md);background:var(--surface);padding:11px 12px;margin-bottom:8px}
+.m-cand.confirmed{border-color:var(--success);background:rgba(16,185,129,.04)}
+.m-cand-top{display:flex;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap}
+.m-cand-rank{width:20px;height:20px;border-radius:5px;background:var(--primary);color:#fff;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.m-cand-title{font-size:12px;font-weight:700;color:var(--text);flex:1;min-width:120px;line-height:1.4}
+.m-ev{font-size:11px;color:var(--text-sub);line-height:1.55;margin-bottom:6px}
+.m-verify{border-left:3px solid var(--warning);background:var(--surface2);border-radius:0 var(--radius-sm) var(--radius-sm) 0;padding:7px 9px;font-size:11px;color:var(--text);line-height:1.55;margin-bottom:8px}
+.m-verify b{color:var(--text-sub);margin-right:4px}
+.m-conf{display:flex;align-items:center;gap:8px;margin-bottom:9px}
+.m-conf .bar{flex:1;height:6px;border-radius:99px;background:var(--surface2);overflow:hidden}
+.m-conf .bar span{display:block;height:100%;background:var(--primary);border-radius:99px}
+.m-conf .val{font-size:11px;color:var(--text-sub);font-variant-numeric:tabular-nums}
+.m-note{font-size:10px;color:var(--text-sub);line-height:1.5}
+.m-route{padding:9px 11px;border-radius:var(--radius-sm);font-size:11px;line-height:1.55;margin-bottom:9px}
+.m-route.quality{border:1px solid rgba(16,185,129,.3);background:rgba(16,185,129,.06);color:#047857}
+.m-route.nonquality{border:1px solid rgba(245,158,11,.32);background:rgba(245,158,11,.07);color:#b45309}
+.m-receipt{border:1px solid rgba(16,185,129,.3);background:rgba(16,185,129,.06);border-radius:var(--radius-sm);padding:9px 11px;font-size:11px;color:#047857;line-height:1.6;margin-bottom:9px}
+.m-receipt a{color:var(--primary);font-weight:700;text-decoration:none;margin-left:8px;white-space:nowrap}
+.m-list ol{margin:0;padding-left:17px;font-size:12px;color:var(--text);line-height:1.75}
+.m-meta2{display:grid;grid-template-columns:repeat(2,1fr);gap:7px;margin:10px 0}
+.m-meta2 div{border:1px solid var(--border);background:var(--surface2);border-radius:var(--radius-sm);padding:8px}
+.m-meta2 .k{font-size:10px;color:var(--text-sub);margin-bottom:3px}
+.m-meta2 .v{font-size:12px;font-weight:600;color:var(--text)}
+.m-risk{border-left:3px solid var(--danger);background:rgba(239,68,68,.06);padding:8px 10px;font-size:11px;color:#b91c1c;border-radius:0 var(--radius-sm) var(--radius-sm) 0;line-height:1.55}
+.m-empty{text-align:center;padding:28px 16px;font-size:12px;color:var(--text-sub);line-height:1.7}
+.m-guard{font-size:10px;color:var(--text-sub);background:var(--surface2);border:1px dashed var(--border);border-radius:var(--radius-sm);padding:8px 10px;line-height:1.55;margin-bottom:10px}
+
+/* 记录卡片 */
+.m-rec{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:11px 12px;margin-bottom:8px;cursor:pointer}
+.m-rec:active{border-color:var(--primary)}
+.m-rec-h{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.m-rec-no{font-size:12px;font-weight:800;color:var(--text);font-variant-numeric:tabular-nums}
+.m-rec-rc{font-size:12px;color:var(--text);font-weight:600;line-height:1.5;margin-bottom:6px}
+.m-rec-f{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:10px;color:var(--text-sub)}
+
+/* 反哺看板（横向滚动列） */
+.m-board-tabs{display:flex;gap:6px;margin-bottom:10px}
+.m-board-tab{flex:1;border:1px solid var(--border);background:var(--surface);border-radius:var(--radius-sm);padding:9px 6px;font-size:11px;font-family:inherit;color:var(--text-sub);cursor:pointer;line-height:1.4}
+.m-board-tab.active{border-color:var(--primary);background:rgba(59,130,246,.08);color:var(--primary);font-weight:700}
+.m-board-tab .cnt{display:inline-block;background:var(--surface2);border-radius:99px;padding:1px 6px;font-size:10px;margin-left:3px}
+.m-board-tab.active .cnt{background:var(--primary);color:#fff}
+.m-filter-row{display:flex;gap:6px;margin-bottom:8px}
+.m-filter-row .m-select{font-size:11px;padding:7px 8px}
+.m-board{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;-webkit-overflow-scrolling:touch}
+.m-col{flex:0 0 224px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px}
+.m-col h4{font-size:11px;margin:0 0 8px;color:var(--text);display:flex;align-items:center;justify-content:space-between}
+.m-col h4 .cnt{background:var(--surface);border:1px solid var(--border);border-radius:99px;padding:1px 7px;font-size:10px;color:var(--text-sub)}
+.m-item{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px 9px;margin-bottom:7px}
+.m-item .i-h{display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-bottom:5px}
+.m-item .i-no{font-size:10px;font-weight:800;color:var(--text)}
+.m-item .i-rc{font-size:11px;color:var(--text);line-height:1.45;margin-bottom:5px}
+.m-item .i-m{font-size:10px;color:var(--text-sub);line-height:1.5}
+.m-item .i-btn{margin-top:6px;width:100%}
+
+/* 弹窗（相对手机框，不溢出桌面预览） */
+.m-modal-mask{position:absolute;inset:0;background:rgba(15,23,42,.45);display:none;align-items:flex-end;z-index:300}
+.m-modal-mask.show{display:flex}
+.m-modal{width:100%;max-height:84%;background:var(--surface);border-radius:18px 18px 0 0;padding:14px 14px calc(18px + env(safe-area-inset-bottom,0px));overflow-y:auto;box-shadow:var(--shadow-lg)}
+.m-modal-head{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.m-modal-head h3{flex:1;margin:0;font-size:14px;color:var(--text)}
+.m-modal-close{border:none;background:var(--surface2);color:var(--text-sub);border-radius:50%;width:26px;height:26px;font-size:14px;cursor:pointer;font-family:inherit}
+.m-dl{display:grid;grid-template-columns:76px 1fr;gap:7px 8px;font-size:11px;line-height:1.55}
+.m-dl dt{color:var(--text-sub)}
+.m-dl dd{margin:0;color:var(--text)}
+.m-field{margin-bottom:10px}
+
+@media(max-width:900px){.m-aside{display:none}.m-stage{gap:0}}
+@media(max-width:520px){
+  .m-stage{padding:0;background:var(--bg);display:block}
+  .m-phone{width:100%;height:100vh;height:100dvh;max-height:none;border:none;border-radius:0;box-shadow:none}
+  .m-statusbar{display:none}
+}
+</style>
+</head>
+<body data-page="mobile">
+<div class="m-stage">
+  <div class="m-aside">
+    <div class="brand">移动端演示版 · H5</div>
+    <h1>智诊 RAG<br>售后诊断移动演示</h1>
+    <p>与桌面版共用同一套 API 契约、脱敏知识库与 32 条诊断记录种子；在任一端归档或推进反哺，另一端实时可见。</p>
+    <div class="m-guide">
+      <h3>演示路径（约 3 分钟）</h3>
+      <ol>
+        <li><strong>诊断</strong>：点「上电报 Err23」→ 看部件定位与 Top3 候选的<strong>现场验证方法</strong></li>
+        <li><strong>先选归因分类</strong>，再点「验证并确认」→ 自动解锁处置并归档</li>
+        <li><strong>记录</strong>：点新归档工单查看完整详情与反哺流向</li>
+        <li><strong>反哺</strong>：左右切 tab，按归因分类推进状态（非质量类不进研发反哺）</li>
+      </ol>
+    </div>
+    <div class="m-links">
+      <a href="index.html">打开桌面版 ↗</a>
+      <a href="feedback.html">质量反哺看板 ↗</a>
+      <a href="docs/12-诊断记录留存与质量反哺规格.md">规格文档 ↗</a>
+    </div>
+  </div>
+
+  <div class="m-phone" id="mPhone">
+    <div class="m-statusbar"><span>9:41</span><span class="sb-icons">••• ▮▮ 100%</span></div>
+    <header class="m-head">
+      <div class="m-head-top">
+        <div class="m-logo">智</div>
+        <div>
+          <div class="m-head-title" id="mHeadTitle">售后工单诊断</div>
+          <div class="m-head-sub" id="mHeadSub">现场服务 / 寄回维修 · 四步闭环</div>
+        </div>
+        <span class="m-mode" id="mMode">演示态 · mock</span>
+      </div>
+    </header>
+
+    <div class="m-scroll" id="mScroll">
+      <!-- ① 诊断 -->
+      <section class="m-page active" id="pageDiag">
+        <div class="m-card">
+          <h2>售后工单四步诊断</h2>
+          <p class="m-lead">现象 → 部件定位 → 根因分析（每条带现场验证方法）→ 处置建议。确认根因即按工单号归档。</p>
+        </div>
+        <div class="m-card">
+          <div class="m-seg" id="woSeg">
+            <button type="button" data-wo="WO" class="active">现场服务 WO</button>
+            <button type="button" data-wo="R-" >寄回维修 R-</button>
+          </div>
+          <label class="m-label">设备类别</label>
+          <select class="m-select" id="catSelect" style="margin-bottom:10px"><option value="">全部设备</option></select>
+          <label class="m-label">故障现象</label>
+          <textarea class="m-area" id="phenomenaInput" placeholder="如：上电报 Err23，电机抖动"></textarea>
+          <div style="margin-top:9px"><button class="m-btn primary" type="button" id="runBtn">开始诊断</button></div>
+          <div style="margin-top:12px"><span class="m-label">快捷演示样例（横向滑动）</span><div class="m-scrollx" id="shortcuts"></div></div>
+        </div>
+        <div id="diagResult"></div>
+      </section>
+
+      <!-- ② 记录 -->
+      <section class="m-page" id="pageRecords">
+        <div class="m-kpis" id="recKpis"></div>
+        <div class="m-card" style="padding:10px 12px">
+          <div class="m-filter-row">
+            <select class="m-select" id="recClass"></select>
+            <select class="m-select" id="recAction"></select>
+          </div>
+          <input class="m-input" id="recKeyword" placeholder="搜索工单号 / 根因 / 部件">
+          <div class="m-note" id="recHint" style="margin-top:6px"></div>
+        </div>
+        <div id="recList"></div>
+      </section>
+
+      <!-- ③ 反哺 -->
+      <section class="m-page" id="pageFeedback">
+        <div class="m-kpis" id="fbKpis"></div>
+        <div class="m-guard" id="fbGuard">统计口径护栏：仅「产品质量问题」计入研发反哺指标；筛选只改展示，不改统计口径。</div>
+        <div class="m-board-tabs">
+          <button class="m-board-tab active" type="button" id="fbTabQuality" onclick="setBoardTab('quality')">研发反哺闭环<span class="cnt" id="cntQuality">0</span></button>
+          <button class="m-board-tab" type="button" id="fbTabNonQuality" onclick="setBoardTab('nonquality')">非研发分流<span class="cnt" id="cntNonQuality">0</span></button>
+        </div>
+        <div class="m-filter-row">
+          <select class="m-select" id="fbClassFilter"></select>
+          <select class="m-select" id="fbActionFilter"></select>
+        </div>
+        <div class="m-note" id="fbFilterHint" style="margin-bottom:8px"></div>
+        <div class="m-board" id="fbBoard"></div>
+      </section>
+    </div>
+
+    <nav class="m-tabs">
+      <button class="m-tab active" type="button" id="tabDiag" onclick="setTab('diag')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/><path d="M7.5 15h9"/></svg>
+        <span>诊断</span>
+      </button>
+      <button class="m-tab" type="button" id="tabRecords" onclick="setTab('records')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3h8a2 2 0 0 1 2 2v16H6V5a2 2 0 0 1 2-2Z"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>
+        <span>记录</span>
+      </button>
+      <button class="m-tab" type="button" id="tabFeedback" onclick="setTab('feedback')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5M4 19h16M8 15l4-4 3 2 5-6"/><path d="M16 7h4v4"/></svg>
+        <span>反哺</span>
+      </button>
+    </nav>
+
+    <!-- 记录详情弹窗 -->
+    <div class="m-modal-mask" id="recModal" onclick="if(event.target===this)closeRecDetail()">
+      <div class="m-modal">
+        <div class="m-modal-head"><h3 id="recModalTitle">记录详情</h3><span id="recModalStatus"></span><button class="m-modal-close" type="button" onclick="closeRecDetail()">✕</button></div>
+        <div id="recModalBody"></div>
+      </div>
+    </div>
+
+    <!-- 反哺推进弹窗 -->
+    <div class="m-modal-mask" id="actionModal" onclick="if(event.target===this)closeAction()">
+      <div class="m-modal">
+        <div class="m-modal-head"><h3 id="actionModalTitle">推进反哺状态</h3><button class="m-modal-close" type="button" onclick="closeAction()">✕</button></div>
+        <div id="actionModalBody"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="config.js?v=20261231"></script>
+<script src="aftersales-data.js?v=20261231"></script>
+<script src="service-records-data.js?v=20261231"></script>
+<script src="api.js?v=20261231"></script>
+<script>
+var M = {
+  tab: 'diag', step: 0,
+  wo: 'WO', category: '', shortcuts: [], docs: [],
+  result: null, confirmedRank: null, custom: null, customOpen: false,
+  faultClass: '', fcError: false, archive: null,
+  records: [], stats: null,
+  recClass: '', recAction: '', recKeyword: '',
+  boardTab: 'quality', classFilter: '', actionFilter: '',
+  actionWo: null, shortlist: []
+};
+var BOARD_COLS = {
+  quality: ['待分流', '质量评审', '产品立项', '验证关闭'],
+  nonquality: ['待分流', '服务告知', '维保策略', '现场整改']
+};
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+function pct(r) { return (Number(r || 0) * 100).toFixed(1) + '%'; }
+function statusBadge(s) {
+  var v = s || '待分流';
+  var cls = FEEDBACK_TERMINAL.indexOf(v) > -1 ? 'green' : (v === '待分流' ? 'gray' : 'blue');
+  return '<span class="m-badge ' + cls + '">' + esc(v) + '</span>';
+}
+function faultClassBadge(cls) {
+  var m = FAULT_CLASS_META[cls];
+  return m ? '<span class="m-badge ' + (cls === 'quality' ? 'green' : 'orange') + '">' + esc(m.short || m.label) + '</span>' : '';
+}
+
+function setTab(name) {
+  M.tab = name;
+  ['diag', 'records', 'feedback'].forEach(function (k) {
+    var p = document.getElementById('page' + k.charAt(0).toUpperCase() + k.slice(1));
+    if (p) p.className = 'm-page' + (k === name ? ' active' : '');
+    var b = document.getElementById('tab' + k.charAt(0).toUpperCase() + k.slice(1));
+    if (b) b.className = 'm-tab' + (k === name ? ' active' : '');
+  });
+  var titles = {
+    diag: ['售后工单诊断', '现场服务 / 寄回维修 · 四步闭环'],
+    records: ['诊断记录', '已归档工单 · 点击卡片查看详情'],
+    feedback: ['质量与产品反哺', '按归因分类分流 · 统计口径按工单']
+  };
+  document.getElementById('mHeadTitle').textContent = titles[name][0];
+  document.getElementById('mHeadSub').textContent = titles[name][1];
+  var sc = document.getElementById('mScroll');
+  if (sc && sc.scrollTop != null) sc.scrollTop = 0;
+  if (name === 'records' || name === 'feedback') refreshData();
+}
+
+/* ===== 诊断 ===== */
+function renderSteps() {
+  var names = ['现象', '部件定位', '根因分析', '处置建议'];
+  document.getElementById('diagResult').innerHTML =
+    '<div id="mSteps" class="m-steps">' + names.map(function (n, i) {
+      var cls = i === M.step ? ' active' : (i < M.step ? ' done' : '');
+      return '<div class="m-step' + cls + '"><span class="n">' + (i + 1) + '</span>' + n + '</div>';
+    }).join('') + '</div><div id="mDiagBody"></div>';
+  renderDiagBody();
+}
+function jumpStep(n) { M.step = n; renderSteps(); }
+
+function sourceTags(sources) {
+  return (sources || []).map(function (s) {
+    return '<span class="m-src">' + esc(s.tag || s.type || '依据') + '</span>';
+  }).join('');
+}
+
+function faultClassPickerHtml() {
+  var head = '<span class="m-label">归因分类 <span style="color:var(--danger)">*</span>（决定反哺流向）</span>' +
+    '<div class="m-fc-grid">' + FAULT_CLASSES.map(function (c) {
+      var meta = FAULT_CLASS_META[c];
+      return '<button type="button" class="m-fc' + (M.faultClass === c ? ' active' : '') + '" onclick="pickFaultClass(\'' + c + '\')">' +
+        '<span class="t">' + esc(meta.label) + '</span><span class="r">→ ' + esc(meta.route) + '</span></button>';
+    }).join('') + '</div>' +
+    (M.fcError ? '<div class="m-fc-error">请先选择归因分类，再验证并确认根因。</div>' : '');
+  if (M.confirmedRank != null && M.faultClass) {
+    return '<div class="m-route ' + (M.faultClass === 'quality' ? 'quality' : 'nonquality') + '">归因分类：<strong>' +
+      esc(FAULT_CLASS_META[M.faultClass].label) + '</strong> · ' +
+      (M.faultClass === 'quality' ? '产品质量问题 → 进入研发反哺' : '非产品质量问题 → 不进入研发反哺，分流至「' + esc(FAULT_CLASS_META[M.faultClass].route) + '」') + '</div>';
+  }
+  return head;
+}
+function pickFaultClass(c) {
+  M.faultClass = c; M.fcError = false;
+  renderDiagBody();
+}
+
+function customFormHtml() {
+  if (M.confirmedRank === 'custom') {
+    var c = M.custom || {};
+    return '<div class="m-cand confirmed"><div class="m-cand-top"><span class="m-cand-title">现场人工归因 · ' + esc(c.title || '') + '</span><span class="m-badge orange">非知识库</span></div>' +
+      '<div class="m-verify"><b>现场验证依据</b>' + esc(c.verifyEvidence || '') + '</div>' +
+      '<div class="m-note">处置不套用知识库预设步骤与备件，由现场工程师记录并由专家复核后回流案例库。</div></div>';
+  }
+  if (!M.customOpen) {
+    return '<button class="m-btn ghost sm" type="button" style="width:100%" onclick="toggleCustomForm()">Top3 都不符合？现场人工归因 →</button>';
+  }
+  return '<div class="m-card" style="border-color:var(--warning);margin-top:8px"><div class="m-label" style="color:var(--text)">现场人工归因（必须填写验证依据）</div>' +
+    '<div class="m-field"><label class="m-label">实际根因</label><input class="m-input" id="cfRootCause" placeholder="填写现场确认的真实根因"></div>' +
+    '<div class="m-field"><label class="m-label">现场验证依据</label><textarea class="m-area" id="cfVerifyEvidence" placeholder="量测读数 / 拆机现象 / 验证步骤"></textarea></div>' +
+    '<div class="m-field"><label class="m-label">验证档位</label><select class="m-select" id="cfVerifyType"><option value="power_on">上电 / 目检</option><option value="disassemble">拆机量测</option></select></div>' +
+    '<div class="m-fc-error" id="cfError" style="display:none"></div>' +
+    '<div class="m-row"><button class="m-btn primary" type="button" onclick="confirmCustom()">确认人工归因</button><button class="m-btn ghost sm" type="button" onclick="toggleCustomForm()">取消</button></div></div>';
+}
+function toggleCustomForm() { M.customOpen = !M.customOpen; renderDiagBody(); }
+async function confirmCustom() {
+  var rc = (document.getElementById('cfRootCause').value || '').trim();
+  var ev = (document.getElementById('cfVerifyEvidence').value || '').trim();
+  var vt = document.getElementById('cfVerifyType').value;
+  var err = document.getElementById('cfError');
+  if (!rc || !ev) { err.textContent = '须填写根因与现场验证依据，不可免验证直接确认'; err.style.display = 'block'; return; }
+  if (FAULT_CLASSES.indexOf(M.faultClass) === -1) { M.fcError = true; renderDiagBody(); return; }
+  var r = M.result || {};
+  var resp = await window.aftersalesConfirmCustom({
+    phenomena: r.phenomena || [], category: r.category || M.category, categoryLabel: r.categoryLabel || '',
+    workOrderType: r.workOrderType || M.wo, locatedPart: r.locatedPart || '',
+    rootCause: rc, verifyEvidence: ev, verifyType: vt
+  });
+  if (resp.code !== 0) { err.textContent = resp.error || '确认失败'; err.style.display = 'block'; return; }
+  M.custom = resp.data.rootCause;
+  M.confirmedRank = 'custom'; M.customOpen = false; M.fcError = false; M.step = 4;
+  renderSteps();
+  await archiveCurrentRecord();
+  renderDiagBody();
+}
+
+function defaultWoNo(wo) {
+  var d = new Date();
+  var p = function (n) { return n < 10 ? '0' + n : String(n); };
+  var base = wo + '-' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-';
+  var n = 1;
+  try { n += (recordRead() || []).length; } catch (e) {}
+  return base + (n < 10 ? '0' + n : String(n));
+}
+async function archiveCurrentRecord() {
+  var r = M.result || {};
+  var wo = r.workOrderType || M.wo || 'WO';
+  var cand = (r.candidates || []).filter(function (x) { return x.rank === M.confirmedRank; })[0] || {};
+  var custom = M.confirmedRank === 'custom' ? (M.custom || {}) : null;
+  var payload = {
+    workOrderNo: defaultWoNo(wo),
+    workOrderType: wo,
+    faultClass: M.faultClass || '',
+    category: r.category || M.category || '',
+    categoryLabel: r.categoryLabel || '',
+    phenomena: r.phenomena || [],
+    locatedPart: r.locatedPart || '',
+    confirmedRootCause: custom ? (custom.title || '') : (cand.title || ''),
+    confirmMode: custom ? 'custom' : 'kb',
+    confirmedRank: custom ? 'custom' : M.confirmedRank,
+    verifyEvidence: custom ? (custom.verifyEvidence || '') : (cand.verify || ''),
+    verifyType: custom ? (custom.verifyType || 'power_on') : (cand.verifyType || 'power_on'),
+    engineer: '李工'
+  };
+  var resp = await window.createServiceRecord(payload);
+  if (resp && resp.code === 0) {
+    M.archive = { workOrderNo: payload.workOrderNo, deduped: !!(resp.data && resp.data.deduped), faultClass: M.faultClass || '' };
+    await refreshData();
+  }
+  return resp;
+}
+
+async function confirmRank(rank) {
+  if (FAULT_CLASSES.indexOf(M.faultClass) === -1) { M.fcError = true; renderDiagBody(); return; }
+  M.confirmedRank = rank; M.custom = null; M.customOpen = false; M.fcError = false; M.step = 4;
+  renderSteps();
+  await archiveCurrentRecord();
+  renderDiagBody();
+}
+
+function renderDiagBody() {
+  var box = document.getElementById('mDiagBody');
+  if (!M.result) {
+    box.innerHTML = '<div class="m-empty">在上方输入故障现象或点选快捷样例<br>开始诊断后，按四步逐层确认根因。</div>';
+    return;
+  }
+  var r = M.result;
+  if (r.general) {
+    box.innerHTML = '<div class="m-card" style="border-color:var(--warning);background:rgba(245,158,11,.06)"><div style="font-size:13px;font-weight:700;color:#b45309;margin-bottom:6px">未检索到知识库依据 · 不生成伪结论</div>' +
+      '<div class="m-lead">系统不生成伪部件定位、伪根因或处置方案，避免现场误导。请补充设备型号 / 报警码后重新诊断，或转专家协同。</div>' +
+      '<div style="margin-top:10px"><button class="m-btn ghost sm" type="button" onclick="resetDiag()">重新诊断</button></div></div>';
+    return;
+  }
+  var html = '';
+  // ①
+  html += '<div class="m-sec-title"><span class="idx">1</span>故障现象 <span class="m-badge blue">' + esc(r.workOrderType === 'R-' ? '寄回维修 R-' : '现场服务 WO') + '</span><span class="m-badge gray">' + esc(r.categoryLabel || '设备') + '</span></div>' +
+    '<div class="m-card" style="padding:10px 12px"><div style="font-size:12px;color:var(--text);line-height:1.55">' + esc((r.phenomena || []).join('；')) + '</div></div>';
+  // ②
+  if (M.step >= 2) {
+    html += '<div class="m-sec-title"><span class="idx">2</span>部件定位</div><div class="m-part"><div class="pn">' + esc(r.locatedPart) + '</div>' +
+      '<div class="pe">' + esc(r.locatedPartEvidence) + '</div>' + sourceTags(r.sources) + '</div>';
+  }
+  // ③
+  if (M.step >= 3) {
+    html += '<div class="m-sec-title"><span class="idx">3</span>根因分析</div>' + faultClassPickerHtml();
+    if (M.confirmedRank === 'custom') {
+      html += customFormHtml();
+    } else {
+      var cands = (r.candidates || []).filter(function (c) { return M.confirmedRank == null || c.rank === M.confirmedRank; });
+      cands.forEach(function (c) {
+        var ok = M.confirmedRank === c.rank;
+        var vt = c.verifyType === 'disassemble' ? '拆机量测' : '上电 / 目检';
+        html += '<div class="m-cand' + (ok ? ' confirmed' : '') + '"><div class="m-cand-top">' +
+          '<span class="m-cand-rank">' + c.rank + '</span><span class="m-cand-title">' + esc(c.title) + '</span>' +
+          '<span class="m-badge ' + (c.verifyType === 'disassemble' ? 'red' : 'green') + '">' + vt + '</span>' +
+          (ok ? '<span class="m-badge green">已确认</span>' : '') + '</div>' +
+          '<div class="m-ev">证据：' + esc(c.evidence) + '</div>' +
+          '<div class="m-verify"><b>验证方法</b>' + esc(c.verify) + '</div>' +
+          '<div class="m-conf"><div class="bar"><span style="width:' + Math.round(c.confidence * 100) + '%"></span></div><span class="val">' + Math.round(c.confidence * 100) + '%</span></div>' +
+          (ok ? '<div class="m-note">工程师已按上述方法现场核实确认，处置建议已解锁。</div>'
+              : '<button class="m-btn primary" type="button" onclick="confirmRank(' + c.rank + ')">验证并确认</button>' +
+                '<div class="m-note" style="margin-top:5px">确认 = 已按上述方法现场核实，非凭感觉选择</div>') +
+          '</div>';
+      });
+      if (M.confirmedRank == null) html += customFormHtml();
+    }
+  }
+  // ④
+  if (M.step >= 4) {
+    html += '<div class="m-sec-title"><span class="idx">4</span>处置建议</div>';
+    if (M.archive) {
+      html += '<div class="m-receipt">已归档 <strong>' + esc(M.archive.workOrderNo) + '</strong> · 待分流' +
+        '<a href="javascript:void(0)" onclick="goRecord(\'' + esc(M.archive.workOrderNo) + '\')">查看记录</a>' +
+        '<a href="javascript:void(0)" onclick="setTab(\'feedback\')">反哺看板</a></div>';
+    }
+    if (M.confirmedRank == null) {
+      html += '<div class="m-empty">请先按验证方法现场确认一条根因，再解锁处置建议。</div>';
+    } else if (M.confirmedRank === 'custom') {
+      var a = r.action || {};
+      html += '<div class="m-card"><div class="m-note" style="margin-bottom:8px">' + esc(a.note || '非知识库依据 · 由现场工程师录入') + '</div><div class="m-list"><ol>' +
+        (a.template || []).map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol></div></div>';
+    } else {
+      var act = r.action || {};
+      html += '<div class="m-card"><div class="m-label" style="color:var(--text)">处置步骤</div><div class="m-list"><ol>' +
+        (act.steps || []).map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol></div>' +
+        '<div class="m-meta2"><div><div class="k">推荐备件</div><div class="v">' + esc((act.recommendParts || []).join('、') || '无需备件') + '</div></div>' +
+        '<div><div class="k">预计工时</div><div class="v">' + esc(act.estimatedTime || '—') + '</div></div></div>' +
+        '<div class="m-risk">安全提示：' + esc(act.riskNote || '按现场安全规程执行') + '</div></div>';
+    }
+    html += '<button class="m-btn ghost sm" type="button" style="width:100%" onclick="resetDiag()">重新诊断</button>';
+  }
+  box.innerHTML = html;
+}
+
+function resetDiag() {
+  M.result = null; M.confirmedRank = null; M.custom = null; M.customOpen = false;
+  M.faultClass = ''; M.fcError = false; M.archive = null;
+  document.getElementById('phenomenaInput').value = '';
+  renderSteps();
+}
+
+function renderShortcuts() {
+  var list = M.shortcuts.filter(function (s) { return !s.workOrderType || s.workOrderType === M.wo; });
+  document.getElementById('shortcuts').innerHTML = list.map(function (s) {
+    return '<button type="button" class="m-chip' + (s.general ? ' edge' : '') + '" onclick="runShortcut(\'' + esc(s.id) + '\')">' + esc(s.phenomena) + '</button>';
+  }).join('');
+}
+async function runShortcut(id) {
+  var s = M.shortcuts.filter(function (x) { return x.id === id; })[0];
+  if (!s) return;
+  if (s.category && document.getElementById('catSelect')) document.getElementById('catSelect').value = s.category;
+  M.category = s.category || '';
+  document.getElementById('phenomenaInput').value = s.phenomena;
+  await runDiagnose();
+}
+async function runDiagnose() {
+  var q = document.getElementById('phenomenaInput').value.trim();
+  if (!q) return;
+  var resp = await window.aftersalesDiagnose(q, { category: M.category, workOrderType: M.wo });
+  if (resp.code !== 0) {
+    document.getElementById('diagResult').innerHTML = '<div class="m-card"><div class="m-lead">服务不可用：' + esc(resp.error || '请稍后重试') + '</div></div>';
+    return;
+  }
+  M.result = resp.data; M.confirmedRank = null; M.custom = null; M.customOpen = false;
+  M.faultClass = ''; M.fcError = false; M.archive = null;
+  M.step = resp.data.general ? 1 : 3;
+  renderSteps();
+}
+function switchWo(wo) {
+  M.wo = wo;
+  Array.prototype.forEach.call(document.querySelectorAll('#woSeg button'), function (b) {
+    if (b.className != null) b.className = b.dataset.wo === wo ? 'active' : '';
+  });
+  renderShortcuts();
+}
+
+/* ===== 记录 ===== */
+function fillSelect(id, options, allLabel, value) {
+  var el = document.getElementById(id);
+  if (!el) return;
+  el.innerHTML = '<option value="">' + esc(allLabel) + '</option>' + options.map(function (o) {
+    var k = typeof o === 'string' ? o : o.key, l = typeof o === 'string' ? o : o.label;
+    return '<option value="' + esc(k) + '"' + (k === value ? ' selected' : '') + '>' + esc(l) + '</option>';
+  }).join('');
+}
+async function refreshData() {
+  var rs = await window.fetchServiceRecords();
+  var st = await window.fetchFeedbackStats();
+  M.records = rs.code === 0 ? rs.data : [];
+  M.stats = st.code === 0 ? st.data : null;
+  renderRecords();
+  renderFeedback();
+}
+
+function filterRecords() {
+  return M.records.filter(function (r) {
+    if (M.recClass && recordFaultClass(r) !== M.recClass) return false;
+    if (M.recAction && ((r.feedback && r.feedback.actionType) || '待填写') !== M.recAction) return false;
+    if (M.recKeyword) {
+      var q = M.recKeyword.toLowerCase();
+      var text = [r.workOrderNo, r.confirmedRootCause, r.locatedPart, r.engineer].join(' ').toLowerCase();
+      if (text.indexOf(q) === -1) return false;
+    }
+    return true;
+  });
+}
+function renderRecords() {
+  var s = M.stats || aggregateFeedbackStats(M.records);
+  document.getElementById('recKpis').innerHTML =
+    kpi('已归档工单', s.total, '现场 WO ' + s.woCount + ' / 寄回 R- ' + s.rCount) +
+    kpi('产品质量问题', s.qualityCount, '占比 ' + pct(s.qualityShare)) +
+    kpi('非质量分流', s.nonQualityCount, '不进入研发反哺') +
+    kpi('待分流', (s.feedbackStatusCount || {})['待分流'] || 0, '分流闭环 ' + pct(s.closureRate));
+  var rows = filterRecords();
+  document.getElementById('recHint').textContent = rows.length + ' / ' + M.records.length + ' 条（统计口径为全量已归档工单）';
+  document.getElementById('recList').innerHTML = rows.length ? rows.map(function (r) {
+    return '<div class="m-rec" onclick="openRecDetail(\'' + esc(r.workOrderNo) + '\')">' +
+      '<div class="m-rec-h"><span class="m-rec-no">' + esc(r.workOrderNo) + '</span>' +
+      '<span class="m-badge gray">' + esc(r.workOrderType === 'R-' ? 'R-' : 'WO') + '</span>' +
+      faultClassBadge(recordFaultClass(r)) + statusBadge(r.feedback && r.feedback.status) + '</div>' +
+      '<div class="m-rec-rc">' + esc(r.confirmedRootCause) + '</div>' +
+      '<div class="m-rec-f">' + esc(r.locatedPart || '—') + ' · ' + esc(r.engineer || '') + ' · ' + esc((r.createdAt || '').slice(0, 10)) + '</div></div>';
+  }).join('') : '<div class="m-empty">当前筛选下无记录</div>';
+}
+function kpi(k, v, sub) {
+  return '<div class="m-kpi"><div class="k">' + esc(k) + '</div><div class="v">' + esc(v) + '</div><div class="s">' + esc(sub || '') + '</div></div>';
+}
+function openRecDetail(no) {
+  var r = M.records.filter(function (x) { return x.workOrderNo === no; })[0];
+  if (!r) return;
+  var fb = r.feedback || {};
+  document.getElementById('recModalTitle').textContent = '记录详情 · ' + r.workOrderNo;
+  document.getElementById('recModalStatus').innerHTML = statusBadge(fb.status);
+  document.getElementById('recModalBody').innerHTML =
+    '<dl class="m-dl">' +
+    '<dt>工单类型</dt><dd>' + esc(r.workOrderType === 'R-' ? '寄回维修 R-' : '现场服务 WO') + '</dd>' +
+    '<dt>设备类别</dt><dd>' + esc(r.categoryLabel || r.category || '—') + '</dd>' +
+    '<dt>归因分类</dt><dd>' + faultClassBadge(recordFaultClass(r)) + ' → ' + esc((FAULT_CLASS_META[recordFaultClass(r)] || {}).route || '—') + '</dd>' +
+    '<dt>报修现象</dt><dd>' + esc((r.phenomena || []).join('；')) + '</dd>' +
+    '<dt>部件定位</dt><dd>' + esc(r.locatedPart || '—') + '</dd>' +
+    '<dt>已确认根因</dt><dd>' + esc(r.confirmedRootCause) + '</dd>' +
+    '<dt>根因来源</dt><dd>' + (r.confirmMode === 'custom' ? '现场人工归因' : '知识库 #' + esc(r.confirmedRank)) + ' · ' + (r.verifyType === 'disassemble' ? '拆机量测' : '上电 / 目检') + '</dd>' +
+    '<dt>验证依据</dt><dd>' + esc(r.verifyEvidence || '—') + '</dd>' +
+    '<dt>归档信息</dt><dd>' + esc(r.engineer || '—') + ' · ' + esc(r.createdAt || '—') + '</dd>' +
+    '<dt>反哺流转</dt><dd>' + statusBadge(fb.status) + ' · 责任人 ' + esc(fb.owner || '待指派') + ' · 动作 ' + esc(fb.actionType || '待填写') + '</dd>' +
+    '</dl>';
+  document.getElementById('recModal').className = 'm-modal-mask show';
+}
+function closeRecDetail() { document.getElementById('recModal').className = 'm-modal-mask'; }
+function goRecord(no) {
+  closeRecDetail();
+  openRecDetail(no);
+}
+
+/* ===== 反哺 ===== */
+function visibleBoardRecords() {
+  return M.records.filter(function (r) {
+    var cls = recordFaultClass(r);
+    return M.boardTab === 'quality' ? cls === 'quality' : cls !== 'quality';
+  }).filter(function (r) {
+    if (M.classFilter && recordFaultClass(r) !== M.classFilter) return false;
+    if (M.actionFilter && ((r.feedback && r.feedback.actionType) || '待填写') !== M.actionFilter) return false;
+    return true;
+  });
+}
+function setBoardTab(t) {
+  M.boardTab = t;
+  if (M.classFilter) {
+    var isQ = M.classFilter === 'quality';
+    if ((t === 'quality') !== isQ) M.classFilter = '';
+  }
+  renderFeedback();
+}
+function onBoardFilter() {
+  M.classFilter = document.getElementById('fbClassFilter').value;
+  M.actionFilter = document.getElementById('fbActionFilter').value;
+  if (M.classFilter) {
+    var q = M.classFilter === 'quality';
+    if ((M.boardTab === 'quality') !== q) M.boardTab = q ? 'quality' : 'nonquality';
+  }
+  renderFeedback();
+}
+function renderFeedback() {
+  var s = M.stats || aggregateFeedbackStats(M.records);
+  document.getElementById('fbKpis').innerHTML =
+    kpi('已确认工单', s.total, '研发闭环 ' + pct(s.qualityClosureRate)) +
+    kpi('产品质量占比', pct(s.qualityShare), '质量类 ' + s.qualityCount + ' 条') +
+    kpi('知识库盲区率', pct(s.kbBlindSpotRate), '人工归因 ' + s.customCount + ' 条') +
+    kpi('分流闭环率', pct(s.closureRate), '非质量出口 ' + pct(s.nonQualityCloseRate));
+  document.getElementById('fbGuard').textContent =
+    '统计口径护栏：仅「产品质量问题」计入研发反哺指标（研发闭环 ' + pct(s.qualityClosureRate) + '）；筛选仅改展示，不改统计口径。';
+  var qAll = M.records.filter(function (r) { return recordFaultClass(r) === 'quality'; }).length;
+  document.getElementById('cntQuality').textContent = qAll;
+  document.getElementById('cntNonQuality').textContent = M.records.length - qAll;
+  document.getElementById('fbClassFilter').value = M.classFilter;
+  document.getElementById('fbActionFilter').value = M.actionFilter;
+  var vis = visibleBoardRecords();
+  if (!vis.length && M.records.length) {
+    var other = M.records.filter(function (r) {
+      var cls = recordFaultClass(r);
+      return (M.boardTab === 'quality' ? cls !== 'quality' : cls === 'quality');
+    }).filter(function (r) {
+      if (M.classFilter && recordFaultClass(r) !== M.classFilter) return false;
+      if (M.actionFilter && ((r.feedback && r.feedback.actionType) || '待填写') !== M.actionFilter) return false;
+      return true;
+    });
+    if (other.length) { M.boardTab = M.boardTab === 'quality' ? 'nonquality' : 'quality'; vis = visibleBoardRecords(); }
+  }
+  document.getElementById('fbTabQuality').className = 'm-board-tab' + (M.boardTab === 'quality' ? ' active' : '');
+  document.getElementById('fbTabNonQuality').className = 'm-board-tab' + (M.boardTab === 'nonquality' ? ' active' : '');
+  document.getElementById('fbFilterHint').textContent = (M.classFilter || M.actionFilter)
+    ? '显示 ' + vis.length + ' / ' + M.records.length + ' 条（统计口径仍为全量已归档工单）'
+    : '左右滑动查看 4 个状态列 · 当前侧 ' + vis.length + ' 条';
+  document.getElementById('fbBoard').innerHTML = BOARD_COLS[M.boardTab].map(function (st) {
+    var items = vis.filter(function (r) { return ((r.feedback && r.feedback.status) || '待分流') === st; });
+    return '<div class="m-col"><h4>' + esc(st) + '<span class="cnt">' + items.length + '</span></h4>' +
+      items.map(function (r) {
+        var nexts = nextStatusesFor(r);
+        return '<div class="m-item"><div class="i-h"><span class="i-no">' + esc(r.workOrderNo) + '</span>' + faultClassBadge(recordFaultClass(r)) + '</div>' +
+          '<div class="i-rc">' + esc(r.confirmedRootCause) + '</div>' +
+          '<div class="i-m">责任人：' + esc((r.feedback && r.feedback.owner) || '待指派') + ' · 动作：' + esc((r.feedback && r.feedback.actionType) || '待填写') + '</div>' +
+          (nexts.length
+            ? '<button class="m-btn ghost sm i-btn" type="button" onclick="openAction(\'' + esc(r.workOrderNo) + '\')">推进状态</button>'
+            : '<div class="i-m" style="margin-top:5px">已闭环 · ' + esc((FAULT_CLASS_META[recordFaultClass(r)] || {}).route || '') + '</div>') +
+          '</div>';
+      }).join('') + '</div>';
+  }).join('');
+}
+function openAction(no) {
+  var r = M.records.filter(function (x) { return x.workOrderNo === no; })[0];
+  if (!r) return;
+  M.actionWo = no;
+  var nexts = nextStatusesFor(r);
+  document.getElementById('actionModalTitle').textContent = '推进状态 · ' + no;
+  document.getElementById('actionModalBody').innerHTML =
+    '<div class="m-card" style="margin-bottom:10px"><div class="m-rec-rc">' + esc(r.confirmedRootCause) + '</div>' +
+    '<div class="m-rec-f">' + faultClassBadge(recordFaultClass(r)) + ' 当前：' + statusBadge((r.feedback && r.feedback.status) || '待分流') + '</div></div>' +
+    '<div class="m-field"><label class="m-label">目标状态</label><select class="m-select" id="afStatus" onchange="onActionStatusChange()">' +
+    nexts.map(function (s) { return '<option value="' + esc(s) + '">' + esc(s) + '</option>'; }).join('') + '</select></div>' +
+    '<div class="m-field"><label class="m-label">动作类型</label><select class="m-select" id="afType"></select></div>' +
+    '<div class="m-field"><label class="m-label">责任人</label><input class="m-input" id="afOwner" value="' + esc((r.feedback && r.feedback.owner) || '李工') + '"></div>' +
+    '<div class="m-field"><label class="m-label">备注</label><input class="m-input" id="afNote" placeholder="选填"></div>' +
+    '<div class="m-fc-error" id="afError" style="display:none"></div>' +
+    '<button class="m-btn primary" type="button" onclick="submitAction()">确认推进</button>';
+  onActionStatusChange();
+  document.getElementById('actionModal').className = 'm-modal-mask show';
+}
+function onActionStatusChange() {
+  var s = document.getElementById('afStatus').value;
+  fillSelect('afType', FEEDBACK_ACTION_BY_STATUS[s] || [], '请选择动作类型', FEEDBACK_DEFAULT_ACTION[s] || '');
+}
+async function submitAction() {
+  var status = document.getElementById('afStatus').value;
+  var type = document.getElementById('afType').value;
+  var err = document.getElementById('afError');
+  if (!type) { err.textContent = '请选择标准动作类型'; err.style.display = 'block'; return; }
+  var resp = await window.updateFeedbackAction(M.actionWo, {
+    status: status, actionType: type,
+    owner: (document.getElementById('afOwner').value || '').trim(),
+    note: (document.getElementById('afNote').value || '').trim()
+  });
+  if (resp.code !== 0) { err.textContent = resp.error || '推进失败'; err.style.display = 'block'; return; }
+  closeAction();
+  await refreshData();
+}
+function closeAction() { document.getElementById('actionModal').className = 'm-modal-mask'; M.actionWo = null; }
+
+/* ===== 初始化 ===== */
+async function initMobile() {
+  setTab('diag');
+  document.getElementById('mMode').textContent = (typeof API_MODE !== 'undefined' && API_MODE === 'http') ? 'HTTP 模式' : '演示态 · mock';
+  var cat = await window.aftersalesCatalog();
+  if (cat.code === 0) {
+    M.shortcuts = cat.data.shortcuts || [];
+    M.docs = cat.data.docs || [];
+    var sel = document.getElementById('catSelect');
+    (cat.data.categories || []).forEach(function (c) {
+      var opt = document.createElement('option');
+      opt.value = c.key; opt.textContent = c.label;
+      sel.appendChild(opt);
+    });
+    renderShortcuts();
+  }
+  var clsOpts = FAULT_CLASSES.map(function (c) { return { key: c, label: FAULT_CLASS_META[c].label }; });
+  fillSelect('recClass', clsOpts, '全部归因分类', '');
+  fillSelect('fbClassFilter', clsOpts, '全部归因分类', '');
+  fillSelect('recAction', FEEDBACK_ACTION_TYPES, '全部动作类型', '');
+  fillSelect('fbActionFilter', FEEDBACK_ACTION_TYPES, '全部动作类型', '');
+  document.getElementById('recClass').onchange = function (e) { M.recClass = e.target.value; renderRecords(); };
+  document.getElementById('recAction').onchange = function (e) { M.recAction = e.target.value; renderRecords(); };
+  document.getElementById('recKeyword').oninput = function (e) { M.recKeyword = e.target.value.trim(); renderRecords(); };
+  document.getElementById('fbClassFilter').onchange = onBoardFilter;
+  document.getElementById('fbActionFilter').onchange = onBoardFilter;
+  Array.prototype.forEach.call(document.querySelectorAll('#woSeg button'), function (b) {
+    b.onclick = function () { switchWo(b.dataset.wo); };
+  });
+  document.getElementById('runBtn').onclick = runDiagnose;
+  if (document.addEventListener) {
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { closeRecDetail(); closeAction(); }
+    });
+  }
+  renderSteps();
+  await refreshData();
+  // 演示深链：?tab=records|feedback|diag 直接切页；?demo=<样例ID> 自动触发诊断
+  var params = new URLSearchParams(location.search || '');
+  var t = params.get('tab');
+  if (t === 'records' || t === 'feedback' || t === 'diag') setTab(t);
+  var demo = params.get('demo');
+  if (demo) await runShortcut(demo);
+}
+initMobile();
+</script>
+</body>
+</html>

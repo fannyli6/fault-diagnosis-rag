@@ -166,6 +166,7 @@ gate('spec-diff', (errs) => {
     ['records.html', ['fetchServiceRecords', '导出 CSV', '已归档工单', "id=\"fAction\"", "id=\"fFaultClass\"", 'faultClassBadge', 'FEEDBACK_ACTION_TYPES', 'id="recModal"', 'closeDetail', '查看']],
     ['feedback.html', ['fetchFeedbackStats', 'updateFeedbackAction', '统计口径护栏', '质量工程师视角', '产品经理视角', 'fbActionFilter', 'fbClassFilter', 'BOARD_ROWS', '非研发分流', "id=\"afType\"", 'FEEDBACK_DEFAULT_ACTION', 'fbTabQuality', 'fbTabNonQuality', 'setBoardTab', 'fb-board-tabs']],
     ['aftersales.html', ['createServiceRecord', 'woNoInput', 'archiveCurrentRecord', 'faultClassPickerHtml', 'pickFaultClass', 'cfFaultClass', '归因分类（确认前必选']],
+    ['mobile.html', ['mPhone', 'pageDiag', 'pageRecords', 'pageFeedback', 'setTab', 'runDiagnose', 'confirmRank', 'pickFaultClass', 'archiveCurrentRecord', 'openRecDetail', 'setBoardTab', 'openAction', 'submitAction', '统计口径护栏', 'viewport-fit=cover']],
   ]) {
     const c = read(f);
     for (const s of syms) if (!c.includes(s)) errs.push(`${f}: 缺少 SPEC-13/14 要素 ${s}`);
@@ -206,8 +207,8 @@ gate('spec-diff', (errs) => {
   for (const r of EXPECTED_ROLES) {
     if (!new RegExp(`^  ${r}:`, 'm').test(rolesBlock)) errs.push(`mock.js: ROLE_MAP 缺少 ${r}（01 §2）`);
   }
-  // 页面冻结：只允许 Spec 定义的 11 个 HTML（含 SPEC-11 aftersales.html、SPEC-13/14 records/feedback.html）
-  const allowed = new Set(['index.html', 'aftersales.html', 'records.html', 'feedback.html', 'knowledge.html', 'modules.html', 'test-cases.html', 'users.html', 'login.html', 'case-detail.html', 'doc-detail.html']);
+  // 页面冻结：只允许 Spec 定义的 12 个 HTML（含 SPEC-11 aftersales.html、SPEC-13/14 records/feedback.html、SPEC-15 mobile.html）
+  const allowed = new Set(['index.html', 'aftersales.html', 'records.html', 'feedback.html', 'knowledge.html', 'modules.html', 'test-cases.html', 'users.html', 'login.html', 'case-detail.html', 'doc-detail.html', 'mobile.html']);
   for (const f of HTML_FILES) {
     if (!allowed.has(f)) errs.push(`${f}: 未定义的页面，须先更新 Spec（08 §5.1）`);
   }
@@ -339,6 +340,7 @@ gate('cases', (errs) => {
   for (const [script, label] of [
     ['records-ui-test.mjs', '诊断记录页面状态断言失败'],
     ['feedback-ui-test.mjs', '质量与产品反哺页面状态断言失败'],
+    ['mobile-ui-test.mjs', '移动端演示版状态断言失败'],
   ]) {
     try {
       execFileSync(process.execPath, [path.join(ROOT, 'scripts', script)], { cwd: ROOT, stdio: 'pipe' });
