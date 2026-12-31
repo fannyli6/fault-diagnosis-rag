@@ -317,8 +317,36 @@ try {
   if (nqStats.data.closureRate !== 0.4848) errs.push(`非质量分流后闭环率应为 16/33=0.4848，实际 ${nqStats.data.closureRate}`);
   await resetBoth();
 
+  // 服务日志：工单 1:N 多天日志（POST /api/service-logs），统计口径仍按工单
+  const preLogStats = await vm.runInContext('fetchFeedbackStats()', mockCtx);
+  const logBody1 = { date: '2026-11-25', stage: '复测与验证', engineer: '李工', content: '复测复现确认，端子已重新压接', result: '已恢复', hours: 2.5, _now: '2026-12-30 20:30' };
+  const lg1M = await vm.runInContext(`appendServiceLog('WO-20261118-001', ${JSON.stringify(logBody1)})`, mockCtx);
+  const lg1H = await vm.runInContext(`appendServiceLog('WO-20261118-001', ${JSON.stringify(logBody1)})`, httpCtx);
+  assertSame('追加服务日志', lg1M, lg1H);
+  if (lg1M.code !== 0 || lg1M.data.record.serviceLogs.length !== 2) errs.push('追加服务日志应返回 code 0 且 serviceLogs 变为 2 条');
+  if (lg1M.data.record.confirmedRootCause !== '编码器线缆端子松脱或屏蔽接地不良') errs.push('追加日志不得改变工单级已确认根因');
+  const logBody2 = { date: '2026-11-25', stage: '关闭确认', engineer: '李工', content: '同日二次到场复核并关闭', result: '已闭环', hours: 1, _now: '2026-12-30 20:35' };
+  const lg2M = await vm.runInContext(`appendServiceLog('WO-20261118-001', ${JSON.stringify(logBody2)})`, mockCtx);
+  const lg2H = await vm.runInContext(`appendServiceLog('WO-20261118-001', ${JSON.stringify(logBody2)})`, httpCtx);
+  assertSame('同日追加服务日志', lg2M, lg2H);
+  if (lg2M.code !== 0 || lg2M.data.record.serviceLogs.length !== 3) errs.push('同日追加日志应变为 3 条（同日多条合法）');
+  const badStageLog = await vm.runInContext(`appendServiceLog('WO-20261118-001', ${JSON.stringify({ date: '2026-11-26', stage: '随便写', content: 'x', result: '待复测' })})`, mockCtx);
+  if (badStageLog.code !== 400) errs.push('服务日志阶段不在枚举内应返回 400');
+  const badDateLog = await vm.runInContext(`appendServiceLog('WO-20261118-001', ${JSON.stringify({ date: '2026/11/26', stage: '复测与验证', content: 'x', result: '待复测' })})`, mockCtx);
+  if (badDateLog.code !== 400) errs.push('服务日志日期非 YYYY-MM-DD 应返回 400');
+  const noContentLog = await vm.runInContext(`appendServiceLog('WO-20261118-001', ${JSON.stringify({ date: '2026-11-26', stage: '复测与验证', content: '', result: '待复测' })})`, mockCtx);
+  if (noContentLog.code !== 400) errs.push('服务日志内容为空应返回 400');
+  const noWoLog = await vm.runInContext(`appendServiceLog('WO-20990101-000', ${JSON.stringify({ date: '2026-11-26', stage: '复测与验证', content: 'x', result: '待复测' })})`, mockCtx);
+  if (noWoLog.code !== 404) errs.push('向不存在的工单追加日志应返回 404');
+  const postLogStats = await vm.runInContext('fetchFeedbackStats()', mockCtx);
+  if (postLogStats.data.total !== preLogStats.data.total) errs.push('追加服务日志不得改变工单总数');
+  if (postLogStats.data.closureRate !== preLogStats.data.closureRate) errs.push('追加服务日志不得改变闭环率（统计按工单）');
+  if (postLogStats.data.serviceLogCount !== preLogStats.data.serviceLogCount + 2) errs.push(`两次成功追加后 serviceLogCount 应 +2，实际 ${preLogStats.data.serviceLogCount} → ${postLogStats.data.serviceLogCount}`);
+  if (postLogStats.data.serviceDaysTotal !== preLogStats.data.serviceDaysTotal + 1) errs.push(`同一天两次追加只算 1 天，serviceDaysTotal 应 +1，实际 ${preLogStats.data.serviceDaysTotal} → ${postLogStats.data.serviceDaysTotal}`);
+  await resetBoth();
+
   console.log('\n=== 双模式契约回归 ===');
-  console.log(`用例: ${cases.length}/27 | 只读接口: ${getters.length}/7 | 未命中: 2/2 | 错误码: 5/5 | 售后: ${asPositive}/${asData.cases.length} 正例 + ${asMiss}/${asData.edgeCases.length} 未命中 + 目录 | 人工归因: ${customCases.length}/2 正例 + 2/2 必填校验 | 记录与反哺: 4 接口 + upsert去重 + 400校验 + 分类型状态机 + 归因分类筛选`);
+  console.log(`用例: ${cases.length}/27 | 只读接口: ${getters.length}/7 | 未命中: 2/2 | 错误码: 5/5 | 售后: ${asPositive}/${asData.cases.length} 正例 + ${asMiss}/${asData.edgeCases.length} 未命中 + 目录 | 人工归因: ${customCases.length}/2 正例 + 2/2 必填校验 | 记录与反哺: 5 接口 + upsert去重 + 400校验 + 分类型状态机 + 归因分类筛选 + 服务日志 1:N`);
   if (errs.length) {
     console.log(`✗ FAIL (${errs.length})`);
     errs.forEach((e) => console.log('   - ' + e));

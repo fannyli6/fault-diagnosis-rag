@@ -307,7 +307,8 @@ function renderResult() {
     if (AS.archive) {
       html += '<div class="archive-receipt">已归档 · <strong>' + esc(AS.archive.workOrderNo) + '</strong>' +
         (AS.archive.deduped ? '（同号已更新）' : '') + ' · 待分流 · 流向 ' + esc((FAULT_CLASS_META[AS.archive.faultClass] || {}).route || '—') +
-        '<a href="records.html">查看记录</a><a href="feedback.html">' + (AS.archive.faultClass === 'quality' ? '质量反哺' : '分流看板') + '</a></div>';
+        ' · 已生成当日服务日志（同一工单可续记多天）' +
+        '<a href="records.html?wo=' + encodeURIComponent(AS.archive.workOrderNo) + '">查看记录详情</a><a href="feedback.html">' + (AS.archive.faultClass === 'quality' ? '质量反哺' : '分流看板') + '</a></div>';
     }
     if (AS.confirmedRank == null) {
       html += '<div class="locked-box">请先按验证方法现场确认一条根因，再解锁处置建议。</div>';
